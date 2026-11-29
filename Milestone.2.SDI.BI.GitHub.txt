@@ -1,0 +1,4 @@
+Group: Fahad Samad (28522), Rafay Zafar (29014)
+Milestone 2 - SDI BI layer and refresh
+GitHub: https://github.com/fahadsamad2004/pharma-cold-chain-dwh
+Report: Milestone.2.SDI.BI.Report.pdf | Excel: Milestone.2.SDI.BI.Excel.xlsx | Video: Milestone.2.SDI.BI.Video.md

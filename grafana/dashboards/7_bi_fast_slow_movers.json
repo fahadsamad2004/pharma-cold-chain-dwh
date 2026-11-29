@@ -1,0 +1,1148 @@
+{
+ "uid": "bi-movers",
+ "title": "BI 3 - Fast vs Slow Moving Medicines",
+ "description": "Top fast-moving vs slow-moving medicines by therapeutic class (BI problem 3 of Phase 1).",
+ "tags": [
+  "pharma-bi"
+ ],
+ "timezone": "browser",
+ "schemaVersion": 39,
+ "version": 4,
+ "refresh": "1m",
+ "time": {
+  "from": "2025-07-01T00:00:00.000Z",
+  "to": "2026-07-01T00:00:00.000Z"
+ },
+ "style": "dark",
+ "editable": true,
+ "graphTooltip": 1,
+ "panels": [
+  {
+   "id": 1,
+   "type": "text",
+   "title": "",
+   "gridPos": {
+    "x": 0,
+    "y": 0,
+    "w": 16,
+    "h": 4
+   },
+   "options": {
+    "mode": "markdown",
+    "content": "### Which medicines move fast, which barely move, and what should procurement do about the slow ones?\n**Decision:** which slow movers to review (price, promotion, smaller batches) and which fast movers to protect from stockouts.  \n**For:** inventory and procurement managers (operational dashboard: prioritize)."
+   },
+   "transparent": true,
+   "description": "Filters apply to every panel. KPI tiles show the latest month of the selected period. The latest month can be partial while a refresh is running. Targets are proposed course assumptions (see the scorecard)."
+  },
+  {
+   "id": 2,
+   "type": "stat",
+   "title": "Data through",
+   "description": "Latest month in the published mart. The newest month may be incomplete until the next refresh.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "pharma-pg"
+   },
+   "gridPos": {
+    "x": 16,
+    "y": 0,
+    "w": 4,
+    "h": 4
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT to_char(MAX(month_start), 'Mon YYYY') AS \"data through\" FROM mart.agg_sales_month_channel_medicine"
+    }
+   ],
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "/.*/",
+     "values": false
+    },
+    "colorMode": "none",
+    "graphMode": "none",
+    "textMode": "value",
+    "justifyMode": "center",
+    "orientation": "auto",
+    "wideLayout": false
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "fixed",
+      "fixedColor": "#9fa7b3"
+     }
+    },
+    "overrides": []
+   }
+  },
+  {
+   "id": 3,
+   "type": "stat",
+   "title": "Pipeline last run",
+   "description": "Start time of the latest p1_transform run (ops.etl_step_log). The marts are published at the end of that run.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "pharma-pg"
+   },
+   "gridPos": {
+    "x": 20,
+    "y": 0,
+    "w": 4,
+    "h": 4
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT to_char(MAX(started_at), 'DD Mon HH24:MI') AS \"last run\" FROM ops.etl_step_log WHERE dag_id = 'p1_transform'"
+    }
+   ],
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "/.*/",
+     "values": false
+    },
+    "colorMode": "none",
+    "graphMode": "none",
+    "textMode": "value",
+    "justifyMode": "center",
+    "orientation": "auto",
+    "wideLayout": false
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "fixed",
+      "fixedColor": "#9fa7b3"
+     }
+    },
+    "overrides": []
+   }
+  },
+  {
+   "id": 4,
+   "type": "stat",
+   "title": "Top-N share (goal <= 50%)",
+   "description": "Definition: 100 x units of the N fastest medicines / units of all medicines, selected period and filters. Above 50 = sales depend on few medicines (proposed target).",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "pharma-pg"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 4,
+    "w": 6,
+    "h": 6
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT ROUND((100.0 * SUM(units) FILTER (WHERE fast_rank <= $topn) / NULLIF(SUM(units), 0))::numeric, 1) AS share FROM (SELECT medicine_id, MAX(generic_name) AS generic_name, MAX(therapeutic_class) AS therapeutic_class, SUM(units_sold) AS units, SUM(net_sales) AS revenue, SUM(gross_margin) AS margin, COUNT(DISTINCT month_start) AS months_sold, MAX(COALESCE(cold_chain_flag, 'Unknown')) AS cold, RANK() OVER (ORDER BY SUM(units_sold) DESC) AS fast_rank, RANK() OVER (ORDER BY SUM(units_sold) ASC) AS slow_rank FROM mart.agg_sales_month_channel_medicine WHERE $__timeFilter(month_start) AND disease_category IN ($disease) AND COALESCE(cold_chain_flag, 'Unknown') IN ($cold) GROUP BY medicine_id) r"
+    }
+   ],
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "none",
+    "textMode": "value",
+    "justifyMode": "auto",
+    "orientation": "auto",
+    "wideLayout": false
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "#73BF69",
+        "value": null
+       },
+       {
+        "color": "#FF9830",
+        "value": 50
+       },
+       {
+        "color": "#F2495C",
+        "value": 70
+       }
+      ]
+     },
+     "unit": "percent"
+    },
+    "overrides": []
+   }
+  },
+  {
+   "id": 5,
+   "type": "stat",
+   "title": "Bottom-N share (info only)",
+   "description": "Definition: 100 x units of the N slowest medicines / all units. Information only: the lower it is, the more stock sits in slow items.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "pharma-pg"
+   },
+   "gridPos": {
+    "x": 6,
+    "y": 4,
+    "w": 6,
+    "h": 6
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT ROUND((100.0 * SUM(units) FILTER (WHERE slow_rank <= $topn) / NULLIF(SUM(units), 0))::numeric, 2) AS share FROM (SELECT medicine_id, MAX(generic_name) AS generic_name, MAX(therapeutic_class) AS therapeutic_class, SUM(units_sold) AS units, SUM(net_sales) AS revenue, SUM(gross_margin) AS margin, COUNT(DISTINCT month_start) AS months_sold, MAX(COALESCE(cold_chain_flag, 'Unknown')) AS cold, RANK() OVER (ORDER BY SUM(units_sold) DESC) AS fast_rank, RANK() OVER (ORDER BY SUM(units_sold) ASC) AS slow_rank FROM mart.agg_sales_month_channel_medicine WHERE $__timeFilter(month_start) AND disease_category IN ($disease) AND COALESCE(cold_chain_flag, 'Unknown') IN ($cold) GROUP BY medicine_id) r"
+    }
+   ],
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "none",
+    "textMode": "value",
+    "justifyMode": "auto",
+    "orientation": "auto",
+    "wideLayout": false
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "#5794F2",
+        "value": null
+       }
+      ]
+     },
+     "unit": "percent",
+     "decimals": 2
+    },
+    "overrides": []
+   }
+  },
+  {
+   "id": 6,
+   "type": "stat",
+   "title": "Fast : slow ratio (info only)",
+   "description": "Definition: units of the N fastest medicines divided by units of the N slowest. Information only.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "pharma-pg"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 4,
+    "w": 6,
+    "h": 6
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT ROUND((SUM(units) FILTER (WHERE fast_rank <= $topn) / NULLIF(SUM(units) FILTER (WHERE slow_rank <= $topn), 0))::numeric, 1) AS ratio FROM (SELECT medicine_id, MAX(generic_name) AS generic_name, MAX(therapeutic_class) AS therapeutic_class, SUM(units_sold) AS units, SUM(net_sales) AS revenue, SUM(gross_margin) AS margin, COUNT(DISTINCT month_start) AS months_sold, MAX(COALESCE(cold_chain_flag, 'Unknown')) AS cold, RANK() OVER (ORDER BY SUM(units_sold) DESC) AS fast_rank, RANK() OVER (ORDER BY SUM(units_sold) ASC) AS slow_rank FROM mart.agg_sales_month_channel_medicine WHERE $__timeFilter(month_start) AND disease_category IN ($disease) AND COALESCE(cold_chain_flag, 'Unknown') IN ($cold) GROUP BY medicine_id) r"
+    }
+   ],
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "none",
+    "textMode": "value",
+    "justifyMode": "auto",
+    "orientation": "auto",
+    "wideLayout": false
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "#5794F2",
+        "value": null
+       }
+      ]
+     },
+     "unit": "x"
+    },
+    "overrides": []
+   }
+  },
+  {
+   "id": 7,
+   "type": "stat",
+   "title": "Cold-chain in bottom N (goal 0)",
+   "description": "Definition: how many of the N slowest medicines are temperature-controlled (cold_chain_flag = Y). Each ties up refrigerated capacity. Proposed target 0.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "pharma-pg"
+   },
+   "gridPos": {
+    "x": 18,
+    "y": 4,
+    "w": 6,
+    "h": 6
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT COUNT(*) FILTER (WHERE slow_rank <= $topn AND cold = 'Y') AS n FROM (SELECT medicine_id, MAX(generic_name) AS generic_name, MAX(therapeutic_class) AS therapeutic_class, SUM(units_sold) AS units, SUM(net_sales) AS revenue, SUM(gross_margin) AS margin, COUNT(DISTINCT month_start) AS months_sold, MAX(COALESCE(cold_chain_flag, 'Unknown')) AS cold, RANK() OVER (ORDER BY SUM(units_sold) DESC) AS fast_rank, RANK() OVER (ORDER BY SUM(units_sold) ASC) AS slow_rank FROM mart.agg_sales_month_channel_medicine WHERE $__timeFilter(month_start) AND disease_category IN ($disease) AND COALESCE(cold_chain_flag, 'Unknown') IN ($cold) GROUP BY medicine_id) r"
+    }
+   ],
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "none",
+    "textMode": "value",
+    "justifyMode": "auto",
+    "orientation": "auto",
+    "wideLayout": false
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "#73BF69",
+        "value": null
+       },
+       {
+        "color": "#FF9830",
+        "value": 1
+       },
+       {
+        "color": "#F2495C",
+        "value": 3
+       }
+      ]
+     },
+     "decimals": 0
+    },
+    "overrides": []
+   }
+  },
+  {
+   "id": 8,
+   "type": "row",
+   "title": "What sells fast (protect it) and what sells slowly (review it)?",
+   "collapsed": false,
+   "panels": [],
+   "gridPos": {
+    "x": 0,
+    "y": 10,
+    "w": 24,
+    "h": 1
+   }
+  },
+  {
+   "id": 9,
+   "type": "barchart",
+   "title": "Top N fast-moving medicines (units sold, selected period)",
+   "description": "Sorted high to low, bars start at zero.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "pharma-pg"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 11,
+    "w": 12,
+    "h": 9
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT generic_name || ' (' || therapeutic_class || ')' AS medicine, units FROM (SELECT medicine_id, MAX(generic_name) AS generic_name, MAX(therapeutic_class) AS therapeutic_class, SUM(units_sold) AS units, SUM(net_sales) AS revenue, SUM(gross_margin) AS margin, COUNT(DISTINCT month_start) AS months_sold, MAX(COALESCE(cold_chain_flag, 'Unknown')) AS cold, RANK() OVER (ORDER BY SUM(units_sold) DESC) AS fast_rank, RANK() OVER (ORDER BY SUM(units_sold) ASC) AS slow_rank FROM mart.agg_sales_month_channel_medicine WHERE $__timeFilter(month_start) AND disease_category IN ($disease) AND COALESCE(cold_chain_flag, 'Unknown') IN ($cold) GROUP BY medicine_id) r ORDER BY fast_rank, generic_name LIMIT $topn"
+    }
+   ],
+   "options": {
+    "orientation": "horizontal",
+    "xField": "medicine",
+    "xTickLabelRotation": 0,
+    "showValue": "auto",
+    "stacking": "none",
+    "groupWidth": 0.7,
+    "barWidth": 0.9,
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "showLegend": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "none"
+    }
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "palette-classic"
+     },
+     "custom": {
+      "fillOpacity": 85,
+      "gradientMode": "none",
+      "lineWidth": 0
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "units"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#8AA4C8"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": 10,
+   "type": "barchart",
+   "title": "Bottom N slow-moving medicines (units sold, selected period)",
+   "description": "Sorted from the slowest. The accent colour marks the items to review.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "pharma-pg"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 11,
+    "w": 12,
+    "h": 9
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT generic_name || ' (' || therapeutic_class || ')' AS medicine, units FROM (SELECT medicine_id, MAX(generic_name) AS generic_name, MAX(therapeutic_class) AS therapeutic_class, SUM(units_sold) AS units, SUM(net_sales) AS revenue, SUM(gross_margin) AS margin, COUNT(DISTINCT month_start) AS months_sold, MAX(COALESCE(cold_chain_flag, 'Unknown')) AS cold, RANK() OVER (ORDER BY SUM(units_sold) DESC) AS fast_rank, RANK() OVER (ORDER BY SUM(units_sold) ASC) AS slow_rank FROM mart.agg_sales_month_channel_medicine WHERE $__timeFilter(month_start) AND disease_category IN ($disease) AND COALESCE(cold_chain_flag, 'Unknown') IN ($cold) GROUP BY medicine_id) r ORDER BY slow_rank, generic_name LIMIT $topn"
+    }
+   ],
+   "options": {
+    "orientation": "horizontal",
+    "xField": "medicine",
+    "xTickLabelRotation": 0,
+    "showValue": "auto",
+    "stacking": "none",
+    "groupWidth": 0.7,
+    "barWidth": 0.9,
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "showLegend": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "none"
+    }
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "palette-classic"
+     },
+     "custom": {
+      "fillOpacity": 85,
+      "gradientMode": "none",
+      "lineWidth": 0
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "units"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#FF9830"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": 11,
+   "type": "row",
+   "title": "What should we do about it?",
+   "collapsed": false,
+   "panels": [],
+   "gridPos": {
+    "x": 0,
+    "y": 20,
+    "w": 24,
+    "h": 1
+   }
+  },
+  {
+   "id": 12,
+   "type": "table",
+   "title": "Slow-mover action list (bottom N)",
+   "description": "Review price, promotion or batch size. Cold-chain items tie up refrigerated capacity. Unknown flag = cold_chain_flag missing in the source data (shown as Unknown, not as N).",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "pharma-pg"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 21,
+    "w": 14,
+    "h": 9
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT generic_name AS medicine, therapeutic_class AS class, units, ROUND(revenue::numeric) AS net_revenue, ROUND((100.0 * margin / NULLIF(revenue, 0))::numeric, 1) AS margin_pct, months_sold, cold AS cold_chain, CASE WHEN cold = 'Y' THEN 'Review (cold chain)' WHEN cold = 'Unknown' THEN 'Unknown flag' ELSE 'Review' END AS status FROM (SELECT medicine_id, MAX(generic_name) AS generic_name, MAX(therapeutic_class) AS therapeutic_class, SUM(units_sold) AS units, SUM(net_sales) AS revenue, SUM(gross_margin) AS margin, COUNT(DISTINCT month_start) AS months_sold, MAX(COALESCE(cold_chain_flag, 'Unknown')) AS cold, RANK() OVER (ORDER BY SUM(units_sold) DESC) AS fast_rank, RANK() OVER (ORDER BY SUM(units_sold) ASC) AS slow_rank FROM mart.agg_sales_month_channel_medicine WHERE $__timeFilter(month_start) AND disease_category IN ($disease) AND COALESCE(cold_chain_flag, 'Unknown') IN ($cold) GROUP BY medicine_id) r ORDER BY slow_rank, generic_name LIMIT $topn"
+    }
+   ],
+   "options": {
+    "showHeader": true,
+    "cellHeight": "sm"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "align": "auto",
+      "cellOptions": {
+       "type": "auto"
+      },
+      "minWidth": 60
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "status"
+      },
+      "properties": [
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "color-text"
+        }
+       },
+       {
+        "id": "mappings",
+        "value": [
+         {
+          "type": "value",
+          "options": {
+           "\u2714 On target": {
+            "color": "#73BF69",
+            "text": "\u2714 On target"
+           },
+           "\u25b2 Watch": {
+            "color": "#FF9830",
+            "text": "\u25b2 Watch"
+           },
+           "\u2716 Act": {
+            "color": "#F2495C",
+            "text": "\u2716 Act"
+           },
+           "No target": {
+            "color": "#9fa7b3",
+            "text": "No target"
+           },
+           "Review": {
+            "color": "#FF9830",
+            "text": "Review"
+           },
+           "Review (cold chain)": {
+            "color": "#F2495C",
+            "text": "Review (cold chain)"
+           },
+           "Unknown flag": {
+            "color": "#B877D9",
+            "text": "Unknown flag"
+           }
+          }
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": 13,
+   "type": "table",
+   "title": "Fastest and slowest medicine inside each disease category",
+   "description": "spread_x = fastest units / slowest units within the disease category (the bigger, the more unbalanced).",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "pharma-pg"
+   },
+   "gridPos": {
+    "x": 14,
+    "y": 21,
+    "w": 10,
+    "h": 9
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "WITH v AS (SELECT disease_category, generic_name, SUM(units_sold) AS u FROM mart.agg_sales_month_channel_medicine WHERE $__timeFilter(month_start) AND disease_category IN ($disease) AND COALESCE(cold_chain_flag, 'Unknown') IN ($cold) GROUP BY 1, 2), r AS (SELECT *, RANK() OVER (PARTITION BY disease_category ORDER BY u DESC) AS fr, RANK() OVER (PARTITION BY disease_category ORDER BY u ASC) AS sr FROM v) SELECT disease_category AS disease, MAX(generic_name) FILTER (WHERE fr = 1) AS fastest, MAX(u) FILTER (WHERE fr = 1) AS fastest_units, MAX(generic_name) FILTER (WHERE sr = 1) AS slowest, MAX(u) FILTER (WHERE sr = 1) AS slowest_units, ROUND((MAX(u) FILTER (WHERE fr = 1) / NULLIF(MAX(u) FILTER (WHERE sr = 1), 0))::numeric, 1) AS spread_x FROM r GROUP BY 1 ORDER BY 1"
+    }
+   ],
+   "options": {
+    "showHeader": true,
+    "cellHeight": "sm"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "align": "auto",
+      "cellOptions": {
+       "type": "auto"
+      },
+      "minWidth": 60
+     }
+    },
+    "overrides": []
+   }
+  },
+  {
+   "id": 18,
+   "type": "row",
+   "title": "Detail (one click away): therapeutic classes, quartiles, trend and full ranking",
+   "collapsed": true,
+   "panels": [
+    {
+     "id": 14,
+     "type": "barchart",
+     "title": "Units sold by therapeutic class (top 12, selected period)",
+     "description": "",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "gridPos": {
+      "x": 0,
+      "y": 31,
+      "w": 12,
+      "h": 9
+     },
+     "targets": [
+      {
+       "refId": "A",
+       "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pharma-pg"
+       },
+       "format": "table",
+       "rawQuery": true,
+       "editorMode": "code",
+       "rawSql": "SELECT therapeutic_class AS class, SUM(units_sold) AS units FROM mart.agg_sales_month_channel_medicine WHERE $__timeFilter(month_start) AND disease_category IN ($disease) AND COALESCE(cold_chain_flag, 'Unknown') IN ($cold) GROUP BY 1 ORDER BY 2 DESC LIMIT 12"
+      }
+     ],
+     "options": {
+      "orientation": "horizontal",
+      "xField": "class",
+      "xTickLabelRotation": 0,
+      "showValue": "auto",
+      "stacking": "none",
+      "groupWidth": 0.7,
+      "barWidth": 0.9,
+      "legend": {
+       "displayMode": "list",
+       "placement": "bottom",
+       "showLegend": true
+      },
+      "tooltip": {
+       "mode": "multi",
+       "sort": "none"
+      }
+     },
+     "fieldConfig": {
+      "defaults": {
+       "color": {
+        "mode": "palette-classic"
+       },
+       "custom": {
+        "fillOpacity": 85,
+        "gradientMode": "none",
+        "lineWidth": 0
+       }
+      },
+      "overrides": [
+       {
+        "matcher": {
+         "id": "byName",
+         "options": "units"
+        },
+        "properties": [
+         {
+          "id": "color",
+          "value": {
+           "mode": "fixed",
+           "fixedColor": "#8AA4C8"
+          }
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "id": 15,
+     "type": "barchart",
+     "title": "Share of units sold by medicine quartile (each quartile = same number of medicines)",
+     "description": "",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "gridPos": {
+      "x": 12,
+      "y": 31,
+      "w": 12,
+      "h": 9
+     },
+     "targets": [
+      {
+       "refId": "A",
+       "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pharma-pg"
+       },
+       "format": "table",
+       "rawQuery": true,
+       "editorMode": "code",
+       "rawSql": "WITH m AS (SELECT medicine_id, SUM(units_sold) AS u FROM mart.agg_sales_month_channel_medicine WHERE $__timeFilter(month_start) AND disease_category IN ($disease) AND COALESCE(cold_chain_flag, 'Unknown') IN ($cold) GROUP BY 1), t AS (SELECT u, NTILE(4) OVER (ORDER BY u DESC) AS q FROM m) SELECT CASE q WHEN 1 THEN '1 Fast quartile' WHEN 2 THEN '2 Medium-fast' WHEN 3 THEN '3 Medium-slow' ELSE '4 Slow quartile' END AS tier, ROUND((100.0 * SUM(u) / SUM(SUM(u)) OVER ())::numeric, 1) AS share_of_units_pct FROM t GROUP BY q ORDER BY q"
+      }
+     ],
+     "options": {
+      "orientation": "horizontal",
+      "xField": "tier",
+      "xTickLabelRotation": 0,
+      "showValue": "auto",
+      "stacking": "none",
+      "groupWidth": 0.7,
+      "barWidth": 0.9,
+      "legend": {
+       "displayMode": "list",
+       "placement": "bottom",
+       "showLegend": true
+      },
+      "tooltip": {
+       "mode": "multi",
+       "sort": "none"
+      }
+     },
+     "fieldConfig": {
+      "defaults": {
+       "color": {
+        "mode": "palette-classic"
+       },
+       "custom": {
+        "fillOpacity": 85,
+        "gradientMode": "none",
+        "lineWidth": 0
+       },
+       "unit": "percent"
+      },
+      "overrides": [
+       {
+        "matcher": {
+         "id": "byName",
+         "options": "share_of_units_pct"
+        },
+        "properties": [
+         {
+          "id": "color",
+          "value": {
+           "mode": "fixed",
+           "fixedColor": "#8AA4C8"
+          }
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "id": 16,
+     "type": "timeseries",
+     "title": "Monthly units: 3 fastest vs 3 slowest medicines",
+     "description": "",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "gridPos": {
+      "x": 0,
+      "y": 40,
+      "w": 24,
+      "h": 9
+     },
+     "targets": [
+      {
+       "refId": "A",
+       "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pharma-pg"
+       },
+       "format": "time_series",
+       "rawQuery": true,
+       "editorMode": "code",
+       "rawSql": "WITH r AS (SELECT medicine_id, MAX(generic_name) AS generic_name, MAX(therapeutic_class) AS therapeutic_class, SUM(units_sold) AS units, SUM(net_sales) AS revenue, SUM(gross_margin) AS margin, COUNT(DISTINCT month_start) AS months_sold, MAX(COALESCE(cold_chain_flag, 'Unknown')) AS cold, RANK() OVER (ORDER BY SUM(units_sold) DESC) AS fast_rank, RANK() OVER (ORDER BY SUM(units_sold) ASC) AS slow_rank FROM mart.agg_sales_month_channel_medicine WHERE $__timeFilter(month_start) AND disease_category IN ($disease) AND COALESCE(cold_chain_flag, 'Unknown') IN ($cold) GROUP BY medicine_id), pick AS (SELECT medicine_id, generic_name FROM r WHERE fast_rank <= 3 OR slow_rank <= 3) SELECT a.month_start::timestamp AS time, p.generic_name AS metric, SUM(a.units_sold) AS units FROM mart.agg_sales_month_channel_medicine a JOIN pick p ON p.medicine_id = a.medicine_id WHERE $__timeFilter(a.month_start) AND a.disease_category IN ($disease) AND COALESCE(a.cold_chain_flag, 'Unknown') IN ($cold) GROUP BY 1, 2 ORDER BY 1"
+      }
+     ],
+     "options": {
+      "legend": {
+       "displayMode": "list",
+       "placement": "bottom",
+       "showLegend": true
+      },
+      "tooltip": {
+       "mode": "multi",
+       "sort": "desc"
+      }
+     },
+     "fieldConfig": {
+      "defaults": {
+       "color": {
+        "mode": "palette-classic"
+       },
+       "custom": {
+        "drawStyle": "line",
+        "lineWidth": 2,
+        "fillOpacity": 0,
+        "gradientMode": "none",
+        "lineInterpolation": "smooth",
+        "showPoints": "auto",
+        "spanNulls": true,
+        "stacking": {
+         "mode": "none",
+         "group": "A"
+        }
+       },
+       "unit": "short"
+      },
+      "overrides": []
+     }
+    },
+    {
+     "id": 17,
+     "type": "table",
+     "title": "All medicines ranked by units sold",
+     "description": "",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "gridPos": {
+      "x": 0,
+      "y": 49,
+      "w": 24,
+      "h": 10
+     },
+     "targets": [
+      {
+       "refId": "A",
+       "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pharma-pg"
+       },
+       "format": "table",
+       "rawQuery": true,
+       "editorMode": "code",
+       "rawSql": "SELECT fast_rank AS rank, generic_name AS medicine, therapeutic_class AS class, units, ROUND(revenue::numeric) AS net_revenue, ROUND((100.0 * margin / NULLIF(revenue, 0))::numeric, 1) AS margin_pct, months_sold, cold AS cold_chain FROM (SELECT medicine_id, MAX(generic_name) AS generic_name, MAX(therapeutic_class) AS therapeutic_class, SUM(units_sold) AS units, SUM(net_sales) AS revenue, SUM(gross_margin) AS margin, COUNT(DISTINCT month_start) AS months_sold, MAX(COALESCE(cold_chain_flag, 'Unknown')) AS cold, RANK() OVER (ORDER BY SUM(units_sold) DESC) AS fast_rank, RANK() OVER (ORDER BY SUM(units_sold) ASC) AS slow_rank FROM mart.agg_sales_month_channel_medicine WHERE $__timeFilter(month_start) AND disease_category IN ($disease) AND COALESCE(cold_chain_flag, 'Unknown') IN ($cold) GROUP BY medicine_id) r ORDER BY fast_rank, generic_name"
+      }
+     ],
+     "options": {
+      "showHeader": true,
+      "cellHeight": "sm"
+     },
+     "fieldConfig": {
+      "defaults": {
+       "custom": {
+        "align": "auto",
+        "cellOptions": {
+         "type": "auto"
+        },
+        "minWidth": 60
+       }
+      },
+      "overrides": [
+       {
+        "matcher": {
+         "id": "byName",
+         "options": "margin_pct"
+        },
+        "properties": [
+         {
+          "id": "custom.cellOptions",
+          "value": {
+           "type": "color-background",
+           "mode": "gradient"
+          }
+         },
+         {
+          "id": "thresholds",
+          "value": {
+           "mode": "absolute",
+           "steps": [
+            {
+             "color": "#F2495C",
+             "value": null
+            },
+            {
+             "color": "#FF9830",
+             "value": 15
+            },
+            {
+             "color": "#73BF69",
+             "value": 20
+            }
+           ]
+          }
+         },
+         {
+          "id": "color",
+          "value": {
+           "mode": "thresholds"
+          }
+         }
+        ]
+       }
+      ]
+     }
+    }
+   ],
+   "gridPos": {
+    "x": 0,
+    "y": 30,
+    "w": 24,
+    "h": 1
+   }
+  }
+ ],
+ "templating": {
+  "list": [
+   {
+    "name": "topn",
+    "label": "Top / bottom N",
+    "type": "custom",
+    "query": "5,10,15,20",
+    "includeAll": false,
+    "multi": false,
+    "current": {
+     "selected": true,
+     "text": "10",
+     "value": "10"
+    },
+    "options": [
+     {
+      "text": "5",
+      "value": "5",
+      "selected": false
+     },
+     {
+      "text": "10",
+      "value": "10",
+      "selected": true
+     },
+     {
+      "text": "15",
+      "value": "15",
+      "selected": false
+     },
+     {
+      "text": "20",
+      "value": "20",
+      "selected": false
+     }
+    ]
+   },
+   {
+    "name": "disease",
+    "label": "Disease category",
+    "type": "query",
+    "datasource": {
+     "type": "grafana-postgresql-datasource",
+     "uid": "pharma-pg"
+    },
+    "refresh": 1,
+    "sort": 1,
+    "query": "SELECT DISTINCT disease_category FROM mart.agg_sales_month_channel_medicine ORDER BY 1",
+    "definition": "SELECT DISTINCT disease_category FROM mart.agg_sales_month_channel_medicine ORDER BY 1",
+    "includeAll": true,
+    "multi": true,
+    "current": {
+     "selected": true,
+     "text": [
+      "All"
+     ],
+     "value": [
+      "$__all"
+     ]
+    },
+    "options": []
+   },
+   {
+    "name": "cold",
+    "label": "Cold-chain flag",
+    "type": "custom",
+    "query": "Y,N,Unknown",
+    "includeAll": true,
+    "multi": true,
+    "current": {
+     "selected": true,
+     "text": [
+      "All"
+     ],
+     "value": [
+      "$__all"
+     ]
+    },
+    "options": [
+     {
+      "text": "Y",
+      "value": "Y",
+      "selected": false
+     },
+     {
+      "text": "N",
+      "value": "N",
+      "selected": false
+     },
+     {
+      "text": "Unknown",
+      "value": "Unknown",
+      "selected": false
+     }
+    ]
+   }
+  ]
+ },
+ "annotations": {
+  "list": []
+ },
+ "links": []
+}

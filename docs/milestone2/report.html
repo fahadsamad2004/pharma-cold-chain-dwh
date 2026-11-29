@@ -1,0 +1,81 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Milestone 2 - SDI BI Report</title><style>
+@page{size:A4;margin:16mm 15mm}
+body{font-family:Helvetica,Arial,sans-serif;font-size:10pt;line-height:1.38;color:#1b1f24}
+h1{font-size:19pt;margin:0 0 2pt;color:#7a1f2b}h2{font-size:13pt;color:#7a1f2b;border-bottom:1.5px solid #7a1f2b;padding-bottom:2pt;margin:14pt 0 6pt}
+h3{font-size:10.8pt;margin:9pt 0 3pt}.sub{color:#555;margin-bottom:8pt}
+table{border-collapse:collapse;width:100%;margin:5pt 0;font-size:9pt}td,th{border:1px solid #c9ccd1;padding:3pt 5pt;vertical-align:top;text-align:left}th{background:#f1e6e8}
+img{width:100%;border:1px solid #ccc;margin:4pt 0}.cap{font-size:8.3pt;color:#555;margin-top:-2pt}.pb{page-break-before:always}
+.box{background:#f6f7f9;border-left:3px solid #7a1f2b;padding:5pt 8pt;margin:6pt 0}ul{margin:3pt 0 3pt 14pt;padding:0}li{margin:1.5pt 0}
+</style></head><body>
+<h1>Milestone 2: Business Intelligence Layer and Refresh</h1>
+<div class="sub">Pharma Cold-Chain Data Warehouse, Phase 1: Sales &amp; Demand Intelligence (SDI) &nbsp;|&nbsp; Data Engineering, IBA Karachi, Fall 2026<br>
+Group: Fahad Samad (28522), Rafay Zafar (29014) &nbsp;|&nbsp; Code, Excel, report and demo link: github.com/fahadsamad2004/pharma-cold-chain-dwh</div>
+
+<h2>1. What Milestone 2 adds</h2>
+<p>Milestone 1 delivered the pipeline up to the query layer (oversampling, batch and stream ingestion, storage, dimensional model, optimised queries and four observability dashboards). Milestone 2 completes Phase 1 with the <b>Business Intelligence layer</b>: three business dashboards in Grafana that read the published data mart (<code>mart.*</code> in Postgres), and the end-to-end refresh. When the Airflow DAG <code>p1_transform</code> loads new data, it rebuilds the DuckDB warehouse and republishes the mart tables; the dashboards re-query every minute, so every new refresh is visible without touching the dashboards.</p>
+<table><tr><th>Dashboard</th><th>Business problem (from the project brief)</th><th>Type</th><th>Main task</th></tr>
+<tr><td>BI 1 Hospital Forecast vs Actual and Unfulfilled Demand</td><td>Are hospital demand forecasts reliable and where does demand stay unmet?</td><td>Analytical</td><td>Diagnose, prioritize</td></tr>
+<tr><td>BI 2 Channel Revenue Split and Gross Margin</td><td>Which of Retail, Hospital, E-commerce brings the revenue and the margin?</td><td>Strategic</td><td>Compare, explain</td></tr>
+<tr><td>BI 3 Fast vs Slow Moving Medicines</td><td>Which medicines (and cold-chain items) are fast or slow movers and what should be done?</td><td>Operational</td><td>Prioritize</td></tr></table>
+
+<h2>2. How the dashboards were designed</h2>
+<p>We followed the process of Lecture 11 (discover user and decision, define metrics, sketch one screen, build, test, improve). The worked answers for every step are in the Excel file <code>Milestone.2.SDI.BI.Excel.xlsx</code> (one BI.Dynamics sheet per dashboard). The design rules we applied:</p>
+<ul><li><b>One audience and one decision per dashboard</b>, written in a header on the page itself.</li>
+<li><b>Few measures, each with a contract.</b> Four KPI tiles per dashboard. Every KPI has a definition, unit and grain, time rule, target or comparison, exclusions and owner (tooltip on the tile).</li>
+<li><b>Chart form follows the task.</b> Sorted horizontal bars to compare amounts, lines for time, stacked bars only where the total is meaningful, tables for exact lookup. No pie or donut charts (an early AI-generated version had them; we replaced them).</li>
+<li><b>Honest scales and context.</b> Bars start at zero; every title carries measure, unit and period; the margin axis is labelled 0-40%.</li>
+<li><b>Colour for meaning, never alone.</b> Neutral base, one accent. Status is always written as words with a symbol (check On target, triangle Watch, cross Act) in the scorecards and tables.</li>
+<li><b>Trust.</b> Every dashboard shows <i>Data through</i> and <i>Pipeline last run</i>; the latest month is declared possibly partial; unknown values are shown as Unknown, never as N.</li>
+<li><b>Few labelled filters</b> (2-3) that apply to every panel; detail tables sit in a collapsed row, one click away.</li></ul>
+<div class="box"><b>Use of AI.</b> We gave the data points, business question and guardrails to an AI assistant to generate a first dashboard (BI.Dynamics step "AI"), then reviewed it against Lecture 11. The review removed 2 KPI tiles per dashboard, replaced donuts, added the text-status scorecards and the freshness tiles. All queries were executed against the marts before delivery.</div>
+
+<h2 class="pb">3. Dashboard 1: Hospital Forecast vs Actual and Unfulfilled Demand</h2>
+<img src="img/live_bi1.png"><div class="cap">Figure 1. Screenshot of the live Grafana dashboard BI 1 (data through April 2026, period July 2025 to June 2026). The detail row is collapsed and opens with one click.</div>
+<h3>What it shows</h3>
+<ul><li>KPI tiles: forecast accuracy (target &gt;= 95%), fill rate (target &gt;= 99%), unfulfilled packs, stockout days, with trend.</li>
+<li>Consumption vs forecast per month (is the forecast reliable?) and unfulfilled packs by hospital (where is demand unmet?).</li>
+<li>"Act first" table of hospital x disease pairs with status words, and a scorecard of latest month vs prior month vs target.</li></ul>
+<h3>The story (July 2025 to April 2026)</h3>
+<p>The forecast is reliable: the consumption line follows the forecast line closely, accuracy in the latest month is 97.7% and consumption is within about 1% of forecast in every hospital (bias table, detail row). Overall fill rate is 99.8%, yet the number of unfulfilled packs rose from 186 to 317 in the latest month and stockout days from 27 to 46, which is rated <b>Act</b> against the proposed limit of 10. The unmet demand is <b>concentrated</b>: Gulf Coast Medical Center (493 packs), University Medical Center (321) and Pacific University Hospital (248) account for 1,062 of the 1,516 unfulfilled packs, about 70%, while three hospitals have none. The largest hospital-disease pairs are University Medical Center - Infectious Disease (160 packs), Pacific University Hospital - Infectious Disease (155) and Gulf Coast Medical Center - Respiratory Disease (154). The planner's action is therefore not to retrain the forecast but to review stock levels and replenishment for these pairs, starting at the top of the "Act first" table. The dashboard also shows why one tile is not enough: fill rate stays "On target" in every row while stockout days turn red, so both are shown side by side.</p>
+
+<h2 class="pb">4. Dashboard 2: Channel Revenue Split and Gross Margin</h2>
+<img src="img/live_bi2.png"><div class="cap">Figure 2. Screenshot of the live Grafana dashboard BI 2 (data through April 2026, period July 2025 to June 2026). The detail row is collapsed and opens with one click.</div>
+<h3>What it shows</h3>
+<ul><li>KPI tiles: net revenue, gross margin % (target &gt;= 20%), discount rate (target &lt;= 5%), return rate (target &lt;= 2%).</li>
+<li>Net revenue by channel per month (stacked bars) and gross margin % by channel (lines).</li>
+<li>Channel scorecard (revenue share, margin, discount, returns, status) and a KPI scorecard. Lowest-margin medicines and margin by disease are in the detail row.</li></ul>
+<h3>The story (July 2025 to April 2026)</h3>
+<p>Retail brings 61.4% of net revenue ($862K), Hospital 20.6% ($290K) and E-commerce 18.0% ($253K). Monthly revenue grew from about $70K in July-September 2025 to about $200K from January 2026 and has been stable since (April: $202K, 2.6% below March). The margin side shows no difference between channels: gross margin is 23.4% for Retail and Hospital and 23.5% for E-commerce, discounts are 1.0-1.2% and returns about 1.0-1.1% in every channel, and all of them are inside the proposed targets (margin >= 20%, discount <= 5%, returns <= 2%). The business message is that channel choice does not change profitability in this data set, so growth should be judged on volume, and a margin problem would only show up if one channel's line separated from the others. The detail row confirms that even the lowest-margin medicine-channel pairs sit at 22.8%, so no single product drags a channel below target. We do not claim a cause for the near-identical margins; they reflect how cost and price are related in the source data (see assumptions).</p>
+
+<h2 class="pb">5. Dashboard 3: Fast vs Slow Moving Medicines</h2>
+<img src="img/live_bi3.png"><div class="cap">Figure 3. Screenshot of the live Grafana dashboard BI 3 (data through April 2026, period July 2025 to June 2026). The detail row is collapsed and opens with one click.</div>
+<h3>What it shows</h3>
+<ul><li>KPI tiles: top-N share of units (target &lt;= 50%), bottom-N share, fast:slow ratio, cold-chain medicines among the bottom N (target 0). N, disease and cold-chain flag are filters.</li>
+<li>Top N fast and bottom N slow medicines as sorted bars, a slow-mover action list with status words, and the fastest and slowest medicine in each disease category. Classes, quartile shares, trend and the full ranking are in the detail row.</li></ul>
+<h3>The story (July 2025 to April 2026)</h3>
+<p>Sales are not dependent on a few medicines: the ten fastest (Levetiracetam, Azithromycin, Duloxetine, Amoxicillin, Empagliflozin and others) make up 29.8% of units, inside the proposed limit of 50%, and the ten slowest 7.74%, a ratio of 3.9 to 1. The more useful finding is about <b>cold-chain items among the slow movers</b>: Insulin Aspart (940 units) and Semaglutide (1,113 units) are two of the ten slowest medicines, and both are temperature-controlled, so the cold-chain tile shows 2 (goal 0, Watch). They are also not small items: Semaglutide earned $133.6K and Insulin Aspart $45.4K net revenue in the period, much more than the other slow movers (for example Paracetamol $2.1K), so ranking by units alone would understate their importance. The action list marks them "Review (cold chain)" so procurement can reduce batch size or reallocate refrigerated stock before judging the cheap slow movers. By disease, the gap between fastest and slowest is widest in Neurological and Mental Health (Levetiracetam 4,939 vs Quetiapine 921, 5.4x) and narrowest in Cardiovascular (2.4x).</p>
+
+<h2>6. Refresh and automation</h2>
+<p>The dashboards need no manual step. The flow is: Airflow <code>generate_data</code> (new period) &rarr; <code>ingest_monitor</code> / stream windows &rarr; <code>p1_transform</code> (staging, SCD2 dimensions, facts, summary tables, publish to <code>mart.*</code>) &rarr; Grafana re-queries every minute. The <i>Pipeline last run</i> and <i>Data through</i> tiles show that a refresh happened and which month is now included. In the demo we trigger the refresh at least twice, showing the KPI tiles, the "Data through" tile and the scorecards change each time (the dashboards use $__timeFilter and a fixed default window of July 2025 to June 2026, so a new month appears at the right edge of every trend).</p>
+
+<h2>7. Project assumptions</h2>
+<ul>
+<li>Only the provided data is used; nothing is invented. Targets (95% accuracy, 99% fill rate, 20% margin, 5% discount, 2% returns, 50% top-N share) are <b>proposed</b> course assumptions because the brief and data define none; they live in one place (the build script and the KPI contracts) and can be changed by the stakeholders.</li>
+<li>Forecast accuracy is measured per hospital x disease x month and summed (a symmetric absolute-error ratio); a hospital month with no forecast is excluded by the NULLIF guard.</li>
+<li>Hospital demand and sales are only compared after aggregating to Medicine x Month (no row-level join between the two facts).</li>
+<li>Gross margin = net sales minus cost of goods sold, with net sales after discounts; returns are reported as a rate and are not netted from revenue.</li>
+<li>A medicine is "cold-chain" when <code>cold_chain_flag = Y</code>; a missing flag is shown as Unknown, never as N.</li>
+<li>The latest month may be partial while a refresh runs; the oversampled history (2023) has very small volumes, so the default dashboard window is July 2025 to June 2026 (12 months, fixed, so that each new refresh appears at the right edge).</li>
+<li>Dashboards target a desktop planning-meeting use; a phone view would keep only one tile and the action list.</li>
+<li>Figures in this report are read from the live dashboards with the data loaded up to April 2026 (refresh 4); after each further refresh the dashboards show the newer month.</li></ul>
+
+<h2>8. Evaluation against the lecture rubric</h2>
+<table><tr><th>Dimension</th><th>How the dashboards meet it</th></tr>
+<tr><td>Purpose</td><td>Audience, decision and question are written in each header.</td></tr>
+<tr><td>Measures</td><td>Four KPIs per dashboard with definition, unit, time rule, target and owner in the tooltip.</td></tr>
+<tr><td>Visuals</td><td>Sorted bars, lines, tables; zero-based bars; no pies or 3-D.</td></tr>
+<tr><td>Hierarchy</td><td>Header, freshness, KPIs, two main charts, action table and scorecard, then collapsed detail.</td></tr>
+<tr><td>Interaction</td><td>Three labelled filters at most, applied to all panels; detail row opened on demand.</td></tr>
+<tr><td>Access and trust</td><td>Status in words and symbols, data-through and last-run tiles, partial-month note, Unknown kept separate.</td></tr>
+<tr><td>Action</td><td>Each dashboard ends in a ranked action list.</td></tr></table>
+</body></html>

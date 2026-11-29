@@ -1,0 +1,1286 @@
+{
+ "uid": "bi-channel",
+ "title": "BI 2 - Channel Revenue Split and Gross Margin",
+ "description": "Channel revenue split and gross margin comparison: Retail vs Hospital vs E-commerce (BI problem 2 of Phase 1).",
+ "tags": [
+  "pharma-bi"
+ ],
+ "timezone": "browser",
+ "schemaVersion": 39,
+ "version": 4,
+ "refresh": "1m",
+ "time": {
+  "from": "2025-07-01T00:00:00.000Z",
+  "to": "2026-07-01T00:00:00.000Z"
+ },
+ "style": "dark",
+ "editable": true,
+ "graphTooltip": 1,
+ "panels": [
+  {
+   "id": 1,
+   "type": "text",
+   "title": "",
+   "gridPos": {
+    "x": 0,
+    "y": 0,
+    "w": 16,
+    "h": 4
+   },
+   "options": {
+    "mode": "markdown",
+    "content": "### Which channel brings the revenue, and which one earns the margin?\n**Decision:** where to focus commercial effort and which discounts or returns to question.  \n**For:** commercial director and finance (strategic dashboard: compare, explain)."
+   },
+   "transparent": true,
+   "description": "Filters apply to every panel. KPI tiles show the latest month of the selected period. The latest month can be partial while a refresh is running. Targets are proposed course assumptions (see the scorecard)."
+  },
+  {
+   "id": 2,
+   "type": "stat",
+   "title": "Data through",
+   "description": "Latest month in the published mart. The newest month may be incomplete until the next refresh.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "pharma-pg"
+   },
+   "gridPos": {
+    "x": 16,
+    "y": 0,
+    "w": 4,
+    "h": 4
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT to_char(MAX(month_start), 'Mon YYYY') AS \"data through\" FROM mart.agg_sales_month_channel_medicine"
+    }
+   ],
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "/.*/",
+     "values": false
+    },
+    "colorMode": "none",
+    "graphMode": "none",
+    "textMode": "value",
+    "justifyMode": "center",
+    "orientation": "auto",
+    "wideLayout": false
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "fixed",
+      "fixedColor": "#9fa7b3"
+     }
+    },
+    "overrides": []
+   }
+  },
+  {
+   "id": 3,
+   "type": "stat",
+   "title": "Pipeline last run",
+   "description": "Start time of the latest p1_transform run (ops.etl_step_log). The marts are published at the end of that run.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "pharma-pg"
+   },
+   "gridPos": {
+    "x": 20,
+    "y": 0,
+    "w": 4,
+    "h": 4
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT to_char(MAX(started_at), 'DD Mon HH24:MI') AS \"last run\" FROM ops.etl_step_log WHERE dag_id = 'p1_transform'"
+    }
+   ],
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "/.*/",
+     "values": false
+    },
+    "colorMode": "none",
+    "graphMode": "none",
+    "textMode": "value",
+    "justifyMode": "center",
+    "orientation": "auto",
+    "wideLayout": false
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "fixed",
+      "fixedColor": "#9fa7b3"
+     }
+    },
+    "overrides": []
+   }
+  },
+  {
+   "id": 4,
+   "type": "stat",
+   "title": "Net revenue (USD)",
+   "description": "Definition: sum of net_sales (gross sales - discounts), USD, channel x medicine x month. No target set: compare with the prior month in the scorecard.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "pharma-pg"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 4,
+    "w": 6,
+    "h": 6
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "format": "time_series",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT month_start::timestamp AS time, SUM(net_sales) AS revenue FROM mart.agg_sales_month_channel_medicine WHERE $__timeFilter(month_start) AND channel_group IN ($channel) AND disease_category IN ($disease) GROUP BY month_start ORDER BY 1"
+    }
+   ],
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "area",
+    "textMode": "value",
+    "justifyMode": "auto",
+    "orientation": "auto",
+    "wideLayout": false
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "#5794F2",
+        "value": null
+       }
+      ]
+     },
+     "unit": "currencyUSD"
+    },
+    "overrides": []
+   }
+  },
+  {
+   "id": 5,
+   "type": "stat",
+   "title": "Gross margin (goal >= 20%)",
+   "description": "Definition: 100 x sum(gross_margin) / sum(net_sales); gross margin = net sales - cost of goods sold. Target >= 20 (act < 15, proposed). Owner: finance.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "pharma-pg"
+   },
+   "gridPos": {
+    "x": 6,
+    "y": 4,
+    "w": 6,
+    "h": 6
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "format": "time_series",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT month_start::timestamp AS time, ROUND((100.0 * SUM(gross_margin) / NULLIF(SUM(net_sales), 0))::numeric, 2) AS \"margin %\" FROM mart.agg_sales_month_channel_medicine WHERE $__timeFilter(month_start) AND channel_group IN ($channel) AND disease_category IN ($disease) GROUP BY month_start ORDER BY 1"
+    }
+   ],
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "area",
+    "textMode": "value",
+    "justifyMode": "auto",
+    "orientation": "auto",
+    "wideLayout": false
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "#F2495C",
+        "value": null
+       },
+       {
+        "color": "#FF9830",
+        "value": 15
+       },
+       {
+        "color": "#73BF69",
+        "value": 20
+       }
+      ]
+     },
+     "unit": "percent",
+     "decimals": 1
+    },
+    "overrides": []
+   }
+  },
+  {
+   "id": 6,
+   "type": "stat",
+   "title": "Discount rate (goal <= 5%)",
+   "description": "Definition: 100 x sum(discount_amount) / sum(gross_sales). Target <= 5 (act > 8, proposed).",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "pharma-pg"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 4,
+    "w": 6,
+    "h": 6
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "format": "time_series",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT month_start::timestamp AS time, ROUND((100.0 * SUM(discount_amount) / NULLIF(SUM(gross_sales), 0))::numeric, 2) AS \"discount %\" FROM mart.agg_sales_month_channel_medicine WHERE $__timeFilter(month_start) AND channel_group IN ($channel) AND disease_category IN ($disease) GROUP BY month_start ORDER BY 1"
+    }
+   ],
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "area",
+    "textMode": "value",
+    "justifyMode": "auto",
+    "orientation": "auto",
+    "wideLayout": false
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "#73BF69",
+        "value": null
+       },
+       {
+        "color": "#FF9830",
+        "value": 5
+       },
+       {
+        "color": "#F2495C",
+        "value": 8
+       }
+      ]
+     },
+     "unit": "percent",
+     "decimals": 2
+    },
+    "overrides": []
+   }
+  },
+  {
+   "id": 7,
+   "type": "stat",
+   "title": "Return rate (goal <= 2%)",
+   "description": "Definition: 100 x returned units / units sold. Target <= 2 (act > 4, proposed).",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "pharma-pg"
+   },
+   "gridPos": {
+    "x": 18,
+    "y": 4,
+    "w": 6,
+    "h": 6
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "format": "time_series",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT month_start::timestamp AS time, ROUND((100.0 * SUM(returned_units) / NULLIF(SUM(units_sold), 0))::numeric, 2) AS \"returns %\" FROM mart.agg_sales_month_channel_medicine WHERE $__timeFilter(month_start) AND channel_group IN ($channel) AND disease_category IN ($disease) GROUP BY month_start ORDER BY 1"
+    }
+   ],
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "area",
+    "textMode": "value",
+    "justifyMode": "auto",
+    "orientation": "auto",
+    "wideLayout": false
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "#73BF69",
+        "value": null
+       },
+       {
+        "color": "#FF9830",
+        "value": 2
+       },
+       {
+        "color": "#F2495C",
+        "value": 4
+       }
+      ]
+     },
+     "unit": "percent",
+     "decimals": 2
+    },
+    "overrides": []
+   }
+  },
+  {
+   "id": 8,
+   "type": "row",
+   "title": "Which channel brings the revenue? Which earns the margin?",
+   "collapsed": false,
+   "panels": [],
+   "gridPos": {
+    "x": 0,
+    "y": 10,
+    "w": 24,
+    "h": 1
+   }
+  },
+  {
+   "id": 9,
+   "type": "timeseries",
+   "title": "Net revenue by channel per month (USD, stacked: the total is the sum of the channels)",
+   "description": "",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "pharma-pg"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 11,
+    "w": 12,
+    "h": 9
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "format": "time_series",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT month_start::timestamp AS time, channel_group AS metric, SUM(net_sales) AS revenue FROM mart.agg_sales_month_channel_medicine WHERE $__timeFilter(month_start) AND channel_group IN ($channel) AND disease_category IN ($disease) GROUP BY 1, 2 ORDER BY 1"
+    }
+   ],
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "showLegend": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "palette-classic"
+     },
+     "custom": {
+      "drawStyle": "bars",
+      "lineWidth": 2,
+      "fillOpacity": 85,
+      "gradientMode": "none",
+      "lineInterpolation": "linear",
+      "showPoints": "auto",
+      "spanNulls": true,
+      "stacking": {
+       "mode": "normal",
+       "group": "A"
+      }
+     },
+     "unit": "currencyUSD",
+     "min": 0
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Retail"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#5794F2"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Hospital"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#4ECDC4"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "E-commerce"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#FF9830"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": 10,
+   "type": "timeseries",
+   "title": "Gross margin % by channel per month (axis 0-40%)",
+   "description": "Lines on top of each other mean the channels earn the same margin; a line that separates marks a channel to investigate.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "pharma-pg"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 11,
+    "w": 12,
+    "h": 9
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "format": "time_series",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT month_start::timestamp AS time, channel_group AS metric, ROUND((100.0 * SUM(gross_margin) / NULLIF(SUM(net_sales), 0))::numeric, 2) AS margin FROM mart.agg_sales_month_channel_medicine WHERE $__timeFilter(month_start) AND channel_group IN ($channel) AND disease_category IN ($disease) GROUP BY 1, 2 ORDER BY 1"
+    }
+   ],
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "showLegend": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "palette-classic"
+     },
+     "custom": {
+      "drawStyle": "line",
+      "lineWidth": 2,
+      "fillOpacity": 0,
+      "gradientMode": "none",
+      "lineInterpolation": "smooth",
+      "showPoints": "auto",
+      "spanNulls": true,
+      "stacking": {
+       "mode": "none",
+       "group": "A"
+      }
+     },
+     "unit": "percent",
+     "min": 0,
+     "max": 40
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Retail"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#5794F2"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Hospital"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#4ECDC4"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "E-commerce"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#FF9830"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": 11,
+   "type": "row",
+   "title": "How do the channels compare? Is the target met?",
+   "collapsed": false,
+   "panels": [],
+   "gridPos": {
+    "x": 0,
+    "y": 20,
+    "w": 24,
+    "h": 1
+   }
+  },
+  {
+   "id": 12,
+   "type": "table",
+   "title": "Channel scorecard (selected period; share = share of net revenue of the three channels)",
+   "description": "One row per channel, sorted by revenue. Status uses the margin target (>= 20 on target, 15-20 watch, < 15 act).",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "pharma-pg"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 21,
+    "w": 14,
+    "h": 9
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT channel_group AS channel, ROUND(SUM(net_sales)::numeric) AS net_revenue, ROUND((100.0 * SUM(net_sales) / SUM(SUM(net_sales)) OVER ())::numeric, 1) AS share_pct, ROUND((100.0 * SUM(gross_margin) / NULLIF(SUM(net_sales), 0))::numeric, 2) AS margin_pct, ROUND((100.0 * SUM(discount_amount) / NULLIF(SUM(gross_sales), 0))::numeric, 2) AS discount_pct, ROUND((100.0 * SUM(returned_units) / NULLIF(SUM(units_sold), 0))::numeric, 2) AS return_pct, CASE WHEN 100.0 * SUM(gross_margin) / NULLIF(SUM(net_sales), 0) >= 20 THEN '\u2714 On target' WHEN 100.0 * SUM(gross_margin) / NULLIF(SUM(net_sales), 0) >= 15 THEN '\u25b2 Watch' ELSE '\u2716 Act' END AS status FROM mart.agg_sales_month_channel_medicine WHERE $__timeFilter(month_start) AND channel_group IN ($channel) AND disease_category IN ($disease) GROUP BY 1 ORDER BY 2 DESC"
+    }
+   ],
+   "options": {
+    "showHeader": true,
+    "cellHeight": "sm"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "align": "auto",
+      "cellOptions": {
+       "type": "auto"
+      },
+      "minWidth": 60
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "status"
+      },
+      "properties": [
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "color-text"
+        }
+       },
+       {
+        "id": "mappings",
+        "value": [
+         {
+          "type": "value",
+          "options": {
+           "\u2714 On target": {
+            "color": "#73BF69",
+            "text": "\u2714 On target"
+           },
+           "\u25b2 Watch": {
+            "color": "#FF9830",
+            "text": "\u25b2 Watch"
+           },
+           "\u2716 Act": {
+            "color": "#F2495C",
+            "text": "\u2716 Act"
+           },
+           "No target": {
+            "color": "#9fa7b3",
+            "text": "No target"
+           },
+           "Review": {
+            "color": "#FF9830",
+            "text": "Review"
+           },
+           "Review (cold chain)": {
+            "color": "#F2495C",
+            "text": "Review (cold chain)"
+           },
+           "Unknown flag": {
+            "color": "#B877D9",
+            "text": "Unknown flag"
+           }
+          }
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": 13,
+   "type": "table",
+   "title": "Scorecard: latest month vs prior month and target",
+   "description": "Latest month in the selected period vs the month before, and the proposed target.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "pharma-pg"
+   },
+   "gridPos": {
+    "x": 14,
+    "y": 21,
+    "w": 10,
+    "h": 9
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "WITH m AS (SELECT month_start, SUM(net_sales) AS rev, 100.0 * SUM(gross_margin) / NULLIF(SUM(net_sales), 0) AS margin, 100.0 * SUM(discount_amount) / NULLIF(SUM(gross_sales), 0) AS disc, 100.0 * SUM(returned_units) / NULLIF(SUM(units_sold), 0) AS ret, SUM(net_sales) / NULLIF(SUM(txn_count), 0) AS aov FROM mart.agg_sales_month_channel_medicine WHERE $__timeFilter(month_start) AND channel_group IN ($channel) AND disease_category IN ($disease) GROUP BY month_start), r AS (SELECT *, ROW_NUMBER() OVER (ORDER BY month_start DESC) AS rn FROM m) SELECT 'Net revenue (USD)' AS kpi, ROUND((MAX(rev) FILTER (WHERE rn = 1))::numeric, 0) AS latest, ROUND((MAX(rev) FILTER (WHERE rn = 2))::numeric, 0) AS prior, 'no target' AS target, 'No target' AS status FROM r UNION ALL SELECT 'Gross margin %' AS kpi, ROUND((MAX(margin) FILTER (WHERE rn = 1))::numeric, 1) AS latest, ROUND((MAX(margin) FILTER (WHERE rn = 2))::numeric, 1) AS prior, '>= 20' AS target, CASE WHEN MAX(margin) FILTER (WHERE rn = 1) >= 20 THEN '\u2714 On target' WHEN MAX(margin) FILTER (WHERE rn = 1) >= 15 THEN '\u25b2 Watch' ELSE '\u2716 Act' END AS status FROM r UNION ALL SELECT 'Discount rate %' AS kpi, ROUND((MAX(disc) FILTER (WHERE rn = 1))::numeric, 2) AS latest, ROUND((MAX(disc) FILTER (WHERE rn = 2))::numeric, 2) AS prior, '<= 5' AS target, CASE WHEN MAX(disc) FILTER (WHERE rn = 1) <= 5 THEN '\u2714 On target' WHEN MAX(disc) FILTER (WHERE rn = 1) <= 8 THEN '\u25b2 Watch' ELSE '\u2716 Act' END AS status FROM r UNION ALL SELECT 'Return rate %' AS kpi, ROUND((MAX(ret) FILTER (WHERE rn = 1))::numeric, 2) AS latest, ROUND((MAX(ret) FILTER (WHERE rn = 2))::numeric, 2) AS prior, '<= 2' AS target, CASE WHEN MAX(ret) FILTER (WHERE rn = 1) <= 2 THEN '\u2714 On target' WHEN MAX(ret) FILTER (WHERE rn = 1) <= 4 THEN '\u25b2 Watch' ELSE '\u2716 Act' END AS status FROM r UNION ALL SELECT 'Avg order value (USD)' AS kpi, ROUND((MAX(aov) FILTER (WHERE rn = 1))::numeric, 2) AS latest, ROUND((MAX(aov) FILTER (WHERE rn = 2))::numeric, 2) AS prior, 'no target' AS target, 'No target' AS status FROM r"
+    }
+   ],
+   "options": {
+    "showHeader": true,
+    "cellHeight": "sm"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "align": "auto",
+      "cellOptions": {
+       "type": "auto"
+      },
+      "minWidth": 60
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "status"
+      },
+      "properties": [
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "color-text"
+        }
+       },
+       {
+        "id": "mappings",
+        "value": [
+         {
+          "type": "value",
+          "options": {
+           "\u2714 On target": {
+            "color": "#73BF69",
+            "text": "\u2714 On target"
+           },
+           "\u25b2 Watch": {
+            "color": "#FF9830",
+            "text": "\u25b2 Watch"
+           },
+           "\u2716 Act": {
+            "color": "#F2495C",
+            "text": "\u2716 Act"
+           },
+           "No target": {
+            "color": "#9fa7b3",
+            "text": "No target"
+           },
+           "Review": {
+            "color": "#FF9830",
+            "text": "Review"
+           },
+           "Review (cold chain)": {
+            "color": "#F2495C",
+            "text": "Review (cold chain)"
+           },
+           "Unknown flag": {
+            "color": "#B877D9",
+            "text": "Unknown flag"
+           }
+          }
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": 17,
+   "type": "row",
+   "title": "Detail (one click away): where margin is made or lost",
+   "collapsed": true,
+   "panels": [
+    {
+     "id": 14,
+     "type": "table",
+     "title": "Lowest-margin medicine x channel (selected period)",
+     "description": "",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "gridPos": {
+      "x": 0,
+      "y": 31,
+      "w": 12,
+      "h": 9
+     },
+     "targets": [
+      {
+       "refId": "A",
+       "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pharma-pg"
+       },
+       "format": "table",
+       "rawQuery": true,
+       "editorMode": "code",
+       "rawSql": "SELECT generic_name AS medicine, channel_group AS channel, ROUND(SUM(net_sales)::numeric) AS net_revenue, ROUND((100.0 * SUM(gross_margin) / NULLIF(SUM(net_sales), 0))::numeric, 2) AS margin_pct, CASE WHEN 100.0 * SUM(gross_margin) / NULLIF(SUM(net_sales), 0) >= 20 THEN '\u2714 On target' WHEN 100.0 * SUM(gross_margin) / NULLIF(SUM(net_sales), 0) >= 15 THEN '\u25b2 Watch' ELSE '\u2716 Act' END AS status FROM mart.agg_sales_month_channel_medicine WHERE $__timeFilter(month_start) AND channel_group IN ($channel) AND disease_category IN ($disease) GROUP BY 1, 2 HAVING SUM(net_sales) > 0 ORDER BY (100.0 * SUM(gross_margin) / NULLIF(SUM(net_sales), 0)) ASC LIMIT 10"
+      }
+     ],
+     "options": {
+      "showHeader": true,
+      "cellHeight": "sm"
+     },
+     "fieldConfig": {
+      "defaults": {
+       "custom": {
+        "align": "auto",
+        "cellOptions": {
+         "type": "auto"
+        },
+        "minWidth": 60
+       }
+      },
+      "overrides": [
+       {
+        "matcher": {
+         "id": "byName",
+         "options": "status"
+        },
+        "properties": [
+         {
+          "id": "custom.cellOptions",
+          "value": {
+           "type": "color-text"
+          }
+         },
+         {
+          "id": "mappings",
+          "value": [
+           {
+            "type": "value",
+            "options": {
+             "\u2714 On target": {
+              "color": "#73BF69",
+              "text": "\u2714 On target"
+             },
+             "\u25b2 Watch": {
+              "color": "#FF9830",
+              "text": "\u25b2 Watch"
+             },
+             "\u2716 Act": {
+              "color": "#F2495C",
+              "text": "\u2716 Act"
+             },
+             "No target": {
+              "color": "#9fa7b3",
+              "text": "No target"
+             },
+             "Review": {
+              "color": "#FF9830",
+              "text": "Review"
+             },
+             "Review (cold chain)": {
+              "color": "#F2495C",
+              "text": "Review (cold chain)"
+             },
+             "Unknown flag": {
+              "color": "#B877D9",
+              "text": "Unknown flag"
+             }
+            }
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "id": 15,
+     "type": "table",
+     "title": "Gross margin % by disease category and channel (selected period)",
+     "description": "",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "gridPos": {
+      "x": 12,
+      "y": 31,
+      "w": 12,
+      "h": 9
+     },
+     "targets": [
+      {
+       "refId": "A",
+       "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pharma-pg"
+       },
+       "format": "table",
+       "rawQuery": true,
+       "editorMode": "code",
+       "rawSql": "SELECT disease_category AS disease, ROUND((100.0 * SUM(gross_margin) FILTER (WHERE channel_group = 'Retail') / NULLIF(SUM(net_sales) FILTER (WHERE channel_group = 'Retail'), 0))::numeric, 2) AS \"Retail\", ROUND((100.0 * SUM(gross_margin) FILTER (WHERE channel_group = 'Hospital') / NULLIF(SUM(net_sales) FILTER (WHERE channel_group = 'Hospital'), 0))::numeric, 2) AS \"Hospital\", ROUND((100.0 * SUM(gross_margin) FILTER (WHERE channel_group = 'E-commerce') / NULLIF(SUM(net_sales) FILTER (WHERE channel_group = 'E-commerce'), 0))::numeric, 2) AS \"E-commerce\" FROM mart.agg_sales_month_channel_medicine WHERE $__timeFilter(month_start) AND channel_group IN ($channel) AND disease_category IN ($disease) GROUP BY 1 ORDER BY 1"
+      }
+     ],
+     "options": {
+      "showHeader": true,
+      "cellHeight": "sm"
+     },
+     "fieldConfig": {
+      "defaults": {
+       "custom": {
+        "align": "auto",
+        "cellOptions": {
+         "type": "auto"
+        },
+        "minWidth": 60
+       }
+      },
+      "overrides": [
+       {
+        "matcher": {
+         "id": "byName",
+         "options": "Retail"
+        },
+        "properties": [
+         {
+          "id": "custom.cellOptions",
+          "value": {
+           "type": "color-background",
+           "mode": "gradient"
+          }
+         },
+         {
+          "id": "thresholds",
+          "value": {
+           "mode": "absolute",
+           "steps": [
+            {
+             "color": "#F2495C",
+             "value": null
+            },
+            {
+             "color": "#FF9830",
+             "value": 15
+            },
+            {
+             "color": "#73BF69",
+             "value": 20
+            }
+           ]
+          }
+         },
+         {
+          "id": "color",
+          "value": {
+           "mode": "thresholds"
+          }
+         }
+        ]
+       },
+       {
+        "matcher": {
+         "id": "byName",
+         "options": "Hospital"
+        },
+        "properties": [
+         {
+          "id": "custom.cellOptions",
+          "value": {
+           "type": "color-background",
+           "mode": "gradient"
+          }
+         },
+         {
+          "id": "thresholds",
+          "value": {
+           "mode": "absolute",
+           "steps": [
+            {
+             "color": "#F2495C",
+             "value": null
+            },
+            {
+             "color": "#FF9830",
+             "value": 15
+            },
+            {
+             "color": "#73BF69",
+             "value": 20
+            }
+           ]
+          }
+         },
+         {
+          "id": "color",
+          "value": {
+           "mode": "thresholds"
+          }
+         }
+        ]
+       },
+       {
+        "matcher": {
+         "id": "byName",
+         "options": "E-commerce"
+        },
+        "properties": [
+         {
+          "id": "custom.cellOptions",
+          "value": {
+           "type": "color-background",
+           "mode": "gradient"
+          }
+         },
+         {
+          "id": "thresholds",
+          "value": {
+           "mode": "absolute",
+           "steps": [
+            {
+             "color": "#F2495C",
+             "value": null
+            },
+            {
+             "color": "#FF9830",
+             "value": 15
+            },
+            {
+             "color": "#73BF69",
+             "value": 20
+            }
+           ]
+          }
+         },
+         {
+          "id": "color",
+          "value": {
+           "mode": "thresholds"
+          }
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "id": 16,
+     "type": "table",
+     "title": "Monthly numbers by channel (last 36 rows)",
+     "description": "",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "gridPos": {
+      "x": 0,
+      "y": 40,
+      "w": 24,
+      "h": 9
+     },
+     "targets": [
+      {
+       "refId": "A",
+       "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pharma-pg"
+       },
+       "format": "table",
+       "rawQuery": true,
+       "editorMode": "code",
+       "rawSql": "SELECT year_month AS month, channel_group AS channel, ROUND(SUM(net_sales)::numeric) AS net_revenue, ROUND(SUM(gross_margin)::numeric) AS gross_margin, ROUND((100.0 * SUM(gross_margin) / NULLIF(SUM(net_sales), 0))::numeric, 2) AS margin_pct, SUM(txn_count) AS transactions FROM mart.agg_sales_month_channel_medicine WHERE $__timeFilter(month_start) AND channel_group IN ($channel) AND disease_category IN ($disease) GROUP BY 1, 2 ORDER BY 1 DESC, 2 LIMIT 36"
+      }
+     ],
+     "options": {
+      "showHeader": true,
+      "cellHeight": "sm"
+     },
+     "fieldConfig": {
+      "defaults": {
+       "custom": {
+        "align": "auto",
+        "cellOptions": {
+         "type": "auto"
+        },
+        "minWidth": 60
+       }
+      },
+      "overrides": [
+       {
+        "matcher": {
+         "id": "byName",
+         "options": "margin_pct"
+        },
+        "properties": [
+         {
+          "id": "custom.cellOptions",
+          "value": {
+           "type": "color-background",
+           "mode": "gradient"
+          }
+         },
+         {
+          "id": "thresholds",
+          "value": {
+           "mode": "absolute",
+           "steps": [
+            {
+             "color": "#F2495C",
+             "value": null
+            },
+            {
+             "color": "#FF9830",
+             "value": 15
+            },
+            {
+             "color": "#73BF69",
+             "value": 20
+            }
+           ]
+          }
+         },
+         {
+          "id": "color",
+          "value": {
+           "mode": "thresholds"
+          }
+         }
+        ]
+       }
+      ]
+     }
+    }
+   ],
+   "gridPos": {
+    "x": 0,
+    "y": 30,
+    "w": 24,
+    "h": 1
+   }
+  }
+ ],
+ "templating": {
+  "list": [
+   {
+    "name": "channel",
+    "label": "Channel",
+    "type": "query",
+    "datasource": {
+     "type": "grafana-postgresql-datasource",
+     "uid": "pharma-pg"
+    },
+    "refresh": 1,
+    "sort": 1,
+    "query": "SELECT DISTINCT channel_group FROM mart.agg_sales_month_channel_medicine ORDER BY 1",
+    "definition": "SELECT DISTINCT channel_group FROM mart.agg_sales_month_channel_medicine ORDER BY 1",
+    "includeAll": true,
+    "multi": true,
+    "current": {
+     "selected": true,
+     "text": [
+      "All"
+     ],
+     "value": [
+      "$__all"
+     ]
+    },
+    "options": []
+   },
+   {
+    "name": "disease",
+    "label": "Disease category",
+    "type": "query",
+    "datasource": {
+     "type": "grafana-postgresql-datasource",
+     "uid": "pharma-pg"
+    },
+    "refresh": 1,
+    "sort": 1,
+    "query": "SELECT DISTINCT disease_category FROM mart.agg_sales_month_channel_medicine ORDER BY 1",
+    "definition": "SELECT DISTINCT disease_category FROM mart.agg_sales_month_channel_medicine ORDER BY 1",
+    "includeAll": true,
+    "multi": true,
+    "current": {
+     "selected": true,
+     "text": [
+      "All"
+     ],
+     "value": [
+      "$__all"
+     ]
+    },
+    "options": []
+   }
+  ]
+ },
+ "annotations": {
+  "list": []
+ },
+ "links": []
+}

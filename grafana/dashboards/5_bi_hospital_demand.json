@@ -1,0 +1,1103 @@
+{
+ "uid": "bi-hospital",
+ "title": "BI 1 - Hospital Forecast vs Actual and Unfulfilled Demand",
+ "description": "Hospital forecast vs actual consumption and unfulfilled demand (BI problem 1 of Phase 1).",
+ "tags": [
+  "pharma-bi"
+ ],
+ "timezone": "browser",
+ "schemaVersion": 39,
+ "version": 4,
+ "refresh": "1m",
+ "time": {
+  "from": "2025-07-01T00:00:00.000Z",
+  "to": "2026-07-01T00:00:00.000Z"
+ },
+ "style": "dark",
+ "editable": true,
+ "graphTooltip": 1,
+ "panels": [
+  {
+   "id": 1,
+   "type": "text",
+   "title": "",
+   "gridPos": {
+    "x": 0,
+    "y": 0,
+    "w": 16,
+    "h": 4
+   },
+   "options": {
+    "mode": "markdown",
+    "content": "### Is the hospital demand forecast reliable, and where does demand stay unmet?\n**Decision:** which hospital-disease pairs need a better forecast or more stock this month.  \n**For:** hospital supply planners and the supply-chain manager (analytical dashboard: diagnose, prioritize)."
+   },
+   "transparent": true,
+   "description": "Filters apply to every panel. KPI tiles show the latest month of the selected period. The latest month can be partial while a refresh is running. Targets are proposed course assumptions (see the scorecard)."
+  },
+  {
+   "id": 2,
+   "type": "stat",
+   "title": "Data through",
+   "description": "Latest month in the published mart. The newest month may be incomplete until the next refresh.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "pharma-pg"
+   },
+   "gridPos": {
+    "x": 16,
+    "y": 0,
+    "w": 4,
+    "h": 4
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT to_char(MAX(month_start), 'Mon YYYY') AS \"data through\" FROM mart.agg_hospital_month_disease"
+    }
+   ],
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "/.*/",
+     "values": false
+    },
+    "colorMode": "none",
+    "graphMode": "none",
+    "textMode": "value",
+    "justifyMode": "center",
+    "orientation": "auto",
+    "wideLayout": false
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "fixed",
+      "fixedColor": "#9fa7b3"
+     }
+    },
+    "overrides": []
+   }
+  },
+  {
+   "id": 3,
+   "type": "stat",
+   "title": "Pipeline last run",
+   "description": "Start time of the latest p1_transform run (ops.etl_step_log). The marts are published at the end of that run.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "pharma-pg"
+   },
+   "gridPos": {
+    "x": 20,
+    "y": 0,
+    "w": 4,
+    "h": 4
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT to_char(MAX(started_at), 'DD Mon HH24:MI') AS \"last run\" FROM ops.etl_step_log WHERE dag_id = 'p1_transform'"
+    }
+   ],
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "/.*/",
+     "values": false
+    },
+    "colorMode": "none",
+    "graphMode": "none",
+    "textMode": "value",
+    "justifyMode": "center",
+    "orientation": "auto",
+    "wideLayout": false
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "fixed",
+      "fixedColor": "#9fa7b3"
+     }
+    },
+    "overrides": []
+   }
+  },
+  {
+   "id": 4,
+   "type": "stat",
+   "title": "Forecast accuracy (goal >= 95%)",
+   "description": "Definition: 100 x (1 - sum|consumed - forecast| / sum forecast). Unit/grain: percent, hospital x disease x month. Time rule: calendar month. Target: >= 95 (watch 90-95, act < 90). Exclusions: none. Owner: supply planning; refreshed each pipeline run.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "pharma-pg"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 4,
+    "w": 6,
+    "h": 6
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "format": "time_series",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT month_start::timestamp AS time, ROUND((100.0 * (1 - SUM(ABS(consumed_qty - forecast_demand)) / NULLIF(SUM(forecast_demand), 0)))::numeric, 1) AS \"accuracy %\" FROM mart.agg_hospital_month_disease WHERE $__timeFilter(month_start) AND hospital_type IN ($htype) AND hospital_name IN ($hospital) AND disease_category IN ($disease) GROUP BY month_start ORDER BY 1"
+    }
+   ],
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "area",
+    "textMode": "value",
+    "justifyMode": "auto",
+    "orientation": "auto",
+    "wideLayout": false
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "#F2495C",
+        "value": null
+       },
+       {
+        "color": "#FF9830",
+        "value": 90
+       },
+       {
+        "color": "#73BF69",
+        "value": 95
+       }
+      ]
+     },
+     "unit": "percent",
+     "decimals": 1
+    },
+    "overrides": []
+   }
+  },
+  {
+   "id": 5,
+   "type": "stat",
+   "title": "Fill rate (goal >= 99%)",
+   "description": "Definition: 100 x (1 - unfulfilled demand / requested quantity). Percent, hospital x disease x month. Target >= 99 (act < 95). Owner: supply planning.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "pharma-pg"
+   },
+   "gridPos": {
+    "x": 6,
+    "y": 4,
+    "w": 6,
+    "h": 6
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "format": "time_series",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT month_start::timestamp AS time, ROUND((100.0 * (1 - SUM(unfulfilled_demand) / NULLIF(SUM(requested_qty), 0)))::numeric, 2) AS \"fill rate %\" FROM mart.agg_hospital_month_disease WHERE $__timeFilter(month_start) AND hospital_type IN ($htype) AND hospital_name IN ($hospital) AND disease_category IN ($disease) GROUP BY month_start ORDER BY 1"
+    }
+   ],
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "area",
+    "textMode": "value",
+    "justifyMode": "auto",
+    "orientation": "auto",
+    "wideLayout": false
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "#F2495C",
+        "value": null
+       },
+       {
+        "color": "#FF9830",
+        "value": 95
+       },
+       {
+        "color": "#73BF69",
+        "value": 99
+       }
+      ]
+     },
+     "unit": "percent",
+     "decimals": 2
+    },
+    "overrides": []
+   }
+  },
+  {
+   "id": 6,
+   "type": "stat",
+   "title": "Unfulfilled packs (lower = better)",
+   "description": "Definition: sum of unfulfilled_demand (packs requested but not received). No target set: compare with the prior month in the scorecard.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "pharma-pg"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 4,
+    "w": 6,
+    "h": 6
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "format": "time_series",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT month_start::timestamp AS time, SUM(unfulfilled_demand) AS packs FROM mart.agg_hospital_month_disease WHERE $__timeFilter(month_start) AND hospital_type IN ($htype) AND hospital_name IN ($hospital) AND disease_category IN ($disease) GROUP BY month_start ORDER BY 1"
+    }
+   ],
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "area",
+    "textMode": "value",
+    "justifyMode": "auto",
+    "orientation": "auto",
+    "wideLayout": false
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "#5794F2",
+        "value": null
+       }
+      ]
+     },
+     "unit": "short"
+    },
+    "overrides": []
+   }
+  },
+  {
+   "id": 7,
+   "type": "stat",
+   "title": "Stockout days (lower = better)",
+   "description": "Definition: sum of days with zero stock, hospital x medicine x month. Watch >= 10, act >= 30 per month (proposed).",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "pharma-pg"
+   },
+   "gridPos": {
+    "x": 18,
+    "y": 4,
+    "w": 6,
+    "h": 6
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "format": "time_series",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT month_start::timestamp AS time, SUM(stockout_days) AS days FROM mart.agg_hospital_month_disease WHERE $__timeFilter(month_start) AND hospital_type IN ($htype) AND hospital_name IN ($hospital) AND disease_category IN ($disease) GROUP BY month_start ORDER BY 1"
+    }
+   ],
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "area",
+    "textMode": "value",
+    "justifyMode": "auto",
+    "orientation": "auto",
+    "wideLayout": false
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "#73BF69",
+        "value": null
+       },
+       {
+        "color": "#FF9830",
+        "value": 10
+       },
+       {
+        "color": "#F2495C",
+        "value": 30
+       }
+      ]
+     },
+     "unit": "short"
+    },
+    "overrides": []
+   }
+  },
+  {
+   "id": 8,
+   "type": "row",
+   "title": "Is the forecast reliable? Where is demand unmet?",
+   "collapsed": false,
+   "panels": [],
+   "gridPos": {
+    "x": 0,
+    "y": 10,
+    "w": 24,
+    "h": 1
+   }
+  },
+  {
+   "id": 9,
+   "type": "timeseries",
+   "title": "Consumption vs forecast (packs per month)",
+   "description": "The two lines should overlap. Consumed above forecast = hospitals needed more than planned (stockout risk).",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "pharma-pg"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 11,
+    "w": 14,
+    "h": 9
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "format": "time_series",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT month_start::timestamp AS time, SUM(forecast_demand) AS forecast, SUM(consumed_qty) AS consumed FROM mart.agg_hospital_month_disease WHERE $__timeFilter(month_start) AND hospital_type IN ($htype) AND hospital_name IN ($hospital) AND disease_category IN ($disease) GROUP BY month_start ORDER BY 1"
+    }
+   ],
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "showLegend": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "palette-classic"
+     },
+     "custom": {
+      "drawStyle": "line",
+      "lineWidth": 2,
+      "fillOpacity": 0,
+      "gradientMode": "none",
+      "lineInterpolation": "smooth",
+      "showPoints": "auto",
+      "spanNulls": true,
+      "stacking": {
+       "mode": "none",
+       "group": "A"
+      }
+     },
+     "unit": "short",
+     "min": 0
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "forecast"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#5794F2"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "consumed"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#FF9830"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": 10,
+   "type": "barchart",
+   "title": "Unfulfilled packs by hospital (selected period, highest first)",
+   "description": "Bars start at zero. Total unfulfilled packs of the selected period per hospital.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "pharma-pg"
+   },
+   "gridPos": {
+    "x": 14,
+    "y": 11,
+    "w": 10,
+    "h": 9
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT hospital_name AS hospital, SUM(unfulfilled_demand) AS unfulfilled FROM mart.agg_hospital_month_disease WHERE $__timeFilter(month_start) AND hospital_type IN ($htype) AND hospital_name IN ($hospital) AND disease_category IN ($disease) GROUP BY 1 ORDER BY 2 DESC"
+    }
+   ],
+   "options": {
+    "orientation": "horizontal",
+    "xField": "hospital",
+    "xTickLabelRotation": 0,
+    "showValue": "auto",
+    "stacking": "none",
+    "groupWidth": 0.7,
+    "barWidth": 0.9,
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "showLegend": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "none"
+    }
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "palette-classic"
+     },
+     "custom": {
+      "fillOpacity": 85,
+      "gradientMode": "none",
+      "lineWidth": 0
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "unfulfilled"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#8AA4C8"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": 11,
+   "type": "row",
+   "title": "What should we act on first?",
+   "collapsed": false,
+   "panels": [],
+   "gridPos": {
+    "x": 0,
+    "y": 20,
+    "w": 24,
+    "h": 1
+   }
+  },
+  {
+   "id": 12,
+   "type": "table",
+   "title": "Act first: hospital x disease with the most unmet demand (selected period)",
+   "description": "Top 10 pairs by unfulfilled packs. Status uses the fill-rate target (>= 99 on target, 95-99 watch, < 95 act).",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "pharma-pg"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 21,
+    "w": 14,
+    "h": 9
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT hospital_name AS hospital, disease_category AS disease, SUM(unfulfilled_demand) AS unfulfilled, ROUND((100.0 * (1 - SUM(unfulfilled_demand) / NULLIF(SUM(requested_qty), 0)))::numeric, 2) AS fill_rate_pct, SUM(stockout_days) AS stockout_days, CASE WHEN 100.0 * (1 - SUM(unfulfilled_demand) / NULLIF(SUM(requested_qty), 0)) >= 99 THEN '\u2714 On target' WHEN 100.0 * (1 - SUM(unfulfilled_demand) / NULLIF(SUM(requested_qty), 0)) >= 95 THEN '\u25b2 Watch' ELSE '\u2716 Act' END AS status FROM mart.agg_hospital_month_disease WHERE $__timeFilter(month_start) AND hospital_type IN ($htype) AND hospital_name IN ($hospital) AND disease_category IN ($disease) GROUP BY 1, 2 ORDER BY SUM(unfulfilled_demand) DESC LIMIT 10"
+    }
+   ],
+   "options": {
+    "showHeader": true,
+    "cellHeight": "sm"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "align": "auto",
+      "cellOptions": {
+       "type": "auto"
+      },
+      "minWidth": 60
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "status"
+      },
+      "properties": [
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "color-text"
+        }
+       },
+       {
+        "id": "mappings",
+        "value": [
+         {
+          "type": "value",
+          "options": {
+           "\u2714 On target": {
+            "color": "#73BF69",
+            "text": "\u2714 On target"
+           },
+           "\u25b2 Watch": {
+            "color": "#FF9830",
+            "text": "\u25b2 Watch"
+           },
+           "\u2716 Act": {
+            "color": "#F2495C",
+            "text": "\u2716 Act"
+           },
+           "No target": {
+            "color": "#9fa7b3",
+            "text": "No target"
+           },
+           "Review": {
+            "color": "#FF9830",
+            "text": "Review"
+           },
+           "Review (cold chain)": {
+            "color": "#F2495C",
+            "text": "Review (cold chain)"
+           },
+           "Unknown flag": {
+            "color": "#B877D9",
+            "text": "Unknown flag"
+           }
+          }
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": 13,
+   "type": "table",
+   "title": "Scorecard: latest month vs prior month and target",
+   "description": "Latest month in the selected period vs the month before, and the proposed target.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "pharma-pg"
+   },
+   "gridPos": {
+    "x": 14,
+    "y": 21,
+    "w": 10,
+    "h": 9
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "WITH m AS (SELECT month_start, 100.0 * (1 - SUM(ABS(consumed_qty - forecast_demand)) / NULLIF(SUM(forecast_demand), 0)) AS acc, SUM(consumed_qty) / NULLIF(SUM(forecast_demand), 0) AS ratio, 100.0 * (1 - SUM(unfulfilled_demand) / NULLIF(SUM(requested_qty), 0)) AS fill, SUM(unfulfilled_demand) AS unf, SUM(stockout_days) AS stock, 100.0 * SUM(wastage_qty) / NULLIF(SUM(received_qty), 0) AS waste FROM mart.agg_hospital_month_disease WHERE $__timeFilter(month_start) AND hospital_type IN ($htype) AND hospital_name IN ($hospital) AND disease_category IN ($disease) GROUP BY month_start), r AS (SELECT *, ROW_NUMBER() OVER (ORDER BY month_start DESC) AS rn FROM m) SELECT 'Forecast accuracy %' AS kpi, ROUND((MAX(acc) FILTER (WHERE rn = 1))::numeric, 1) AS latest, ROUND((MAX(acc) FILTER (WHERE rn = 2))::numeric, 1) AS prior, '>= 95' AS target, CASE WHEN MAX(acc) FILTER (WHERE rn = 1) >= 95 THEN '\u2714 On target' WHEN MAX(acc) FILTER (WHERE rn = 1) >= 90 THEN '\u25b2 Watch' ELSE '\u2716 Act' END AS status FROM r UNION ALL SELECT 'Consumption / forecast' AS kpi, ROUND((MAX(ratio) FILTER (WHERE rn = 1))::numeric, 2) AS latest, ROUND((MAX(ratio) FILTER (WHERE rn = 2))::numeric, 2) AS prior, '0.90 - 1.10' AS target, 'No target' AS status FROM r UNION ALL SELECT 'Fill rate %' AS kpi, ROUND((MAX(fill) FILTER (WHERE rn = 1))::numeric, 2) AS latest, ROUND((MAX(fill) FILTER (WHERE rn = 2))::numeric, 2) AS prior, '>= 99' AS target, CASE WHEN MAX(fill) FILTER (WHERE rn = 1) >= 99 THEN '\u2714 On target' WHEN MAX(fill) FILTER (WHERE rn = 1) >= 95 THEN '\u25b2 Watch' ELSE '\u2716 Act' END AS status FROM r UNION ALL SELECT 'Unfulfilled packs' AS kpi, ROUND((MAX(unf) FILTER (WHERE rn = 1))::numeric, 0) AS latest, ROUND((MAX(unf) FILTER (WHERE rn = 2))::numeric, 0) AS prior, 'lower is better' AS target, 'No target' AS status FROM r UNION ALL SELECT 'Stockout days' AS kpi, ROUND((MAX(stock) FILTER (WHERE rn = 1))::numeric, 0) AS latest, ROUND((MAX(stock) FILTER (WHERE rn = 2))::numeric, 0) AS prior, '<= 10' AS target, CASE WHEN MAX(stock) FILTER (WHERE rn = 1) <= 10 THEN '\u2714 On target' WHEN MAX(stock) FILTER (WHERE rn = 1) <= 30 THEN '\u25b2 Watch' ELSE '\u2716 Act' END AS status FROM r UNION ALL SELECT 'Wastage %' AS kpi, ROUND((MAX(waste) FILTER (WHERE rn = 1))::numeric, 2) AS latest, ROUND((MAX(waste) FILTER (WHERE rn = 2))::numeric, 2) AS prior, '<= 2' AS target, CASE WHEN MAX(waste) FILTER (WHERE rn = 1) <= 2 THEN '\u2714 On target' WHEN MAX(waste) FILTER (WHERE rn = 1) <= 5 THEN '\u25b2 Watch' ELSE '\u2716 Act' END AS status FROM r"
+    }
+   ],
+   "options": {
+    "showHeader": true,
+    "cellHeight": "sm"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "align": "auto",
+      "cellOptions": {
+       "type": "auto"
+      },
+      "minWidth": 60
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "status"
+      },
+      "properties": [
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "color-text"
+        }
+       },
+       {
+        "id": "mappings",
+        "value": [
+         {
+          "type": "value",
+          "options": {
+           "\u2714 On target": {
+            "color": "#73BF69",
+            "text": "\u2714 On target"
+           },
+           "\u25b2 Watch": {
+            "color": "#FF9830",
+            "text": "\u25b2 Watch"
+           },
+           "\u2716 Act": {
+            "color": "#F2495C",
+            "text": "\u2716 Act"
+           },
+           "No target": {
+            "color": "#9fa7b3",
+            "text": "No target"
+           },
+           "Review": {
+            "color": "#FF9830",
+            "text": "Review"
+           },
+           "Review (cold chain)": {
+            "color": "#F2495C",
+            "text": "Review (cold chain)"
+           },
+           "Unknown flag": {
+            "color": "#B877D9",
+            "text": "Unknown flag"
+           }
+          }
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": 16,
+   "type": "row",
+   "title": "Detail (one click away): bias by hospital and medicines behind the unmet demand",
+   "collapsed": true,
+   "panels": [
+    {
+     "id": 14,
+     "type": "table",
+     "title": "Forecast bias by hospital: consumption / forecast (1.00 = perfect; 0.90-1.10 on target)",
+     "description": "",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "gridPos": {
+      "x": 0,
+      "y": 31,
+      "w": 12,
+      "h": 9
+     },
+     "targets": [
+      {
+       "refId": "A",
+       "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pharma-pg"
+       },
+       "format": "table",
+       "rawQuery": true,
+       "editorMode": "code",
+       "rawSql": "SELECT hospital_name AS hospital, SUM(forecast_demand) AS forecast, SUM(consumed_qty) AS consumed, ROUND((SUM(consumed_qty) / NULLIF(SUM(forecast_demand), 0))::numeric, 3) AS ratio, CASE WHEN SUM(consumed_qty) / NULLIF(SUM(forecast_demand), 0) BETWEEN 0.9 AND 1.1 THEN '\u2714 On target' WHEN SUM(consumed_qty) / NULLIF(SUM(forecast_demand), 0) BETWEEN 0.8 AND 1.2 THEN '\u25b2 Watch' ELSE '\u2716 Act' END AS status FROM mart.agg_hospital_month_disease WHERE $__timeFilter(month_start) AND hospital_type IN ($htype) AND hospital_name IN ($hospital) AND disease_category IN ($disease) GROUP BY 1 ORDER BY 4 DESC"
+      }
+     ],
+     "options": {
+      "showHeader": true,
+      "cellHeight": "sm"
+     },
+     "fieldConfig": {
+      "defaults": {
+       "custom": {
+        "align": "auto",
+        "cellOptions": {
+         "type": "auto"
+        },
+        "minWidth": 60
+       }
+      },
+      "overrides": [
+       {
+        "matcher": {
+         "id": "byName",
+         "options": "status"
+        },
+        "properties": [
+         {
+          "id": "custom.cellOptions",
+          "value": {
+           "type": "color-text"
+          }
+         },
+         {
+          "id": "mappings",
+          "value": [
+           {
+            "type": "value",
+            "options": {
+             "\u2714 On target": {
+              "color": "#73BF69",
+              "text": "\u2714 On target"
+             },
+             "\u25b2 Watch": {
+              "color": "#FF9830",
+              "text": "\u25b2 Watch"
+             },
+             "\u2716 Act": {
+              "color": "#F2495C",
+              "text": "\u2716 Act"
+             },
+             "No target": {
+              "color": "#9fa7b3",
+              "text": "No target"
+             },
+             "Review": {
+              "color": "#FF9830",
+              "text": "Review"
+             },
+             "Review (cold chain)": {
+              "color": "#F2495C",
+              "text": "Review (cold chain)"
+             },
+             "Unknown flag": {
+              "color": "#B877D9",
+              "text": "Unknown flag"
+             }
+            }
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "id": 15,
+     "type": "table",
+     "title": "Medicines with the most unfulfilled demand (selected period)",
+     "description": "",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "gridPos": {
+      "x": 12,
+      "y": 31,
+      "w": 12,
+      "h": 9
+     },
+     "targets": [
+      {
+       "refId": "A",
+       "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pharma-pg"
+       },
+       "format": "table",
+       "rawQuery": true,
+       "editorMode": "code",
+       "rawSql": "SELECT m.generic_name AS medicine, m.disease_category AS disease, SUM(f.requested_qty) AS requested, SUM(f.unfulfilled_demand) AS unfulfilled, ROUND((100.0 * (1 - SUM(f.unfulfilled_demand) / NULLIF(SUM(f.requested_qty), 0)))::numeric, 2) AS fill_rate_pct, SUM(f.stockout_days) AS stockout_days, CASE WHEN 100.0 * (1 - SUM(f.unfulfilled_demand) / NULLIF(SUM(f.requested_qty), 0)) >= 99 THEN '\u2714 On target' WHEN 100.0 * (1 - SUM(f.unfulfilled_demand) / NULLIF(SUM(f.requested_qty), 0)) >= 95 THEN '\u25b2 Watch' ELSE '\u2716 Act' END AS status FROM mart.fact_hospital_demand f JOIN mart.dim_hospital h ON h.hospital_key = f.hospital_key JOIN mart.dim_medicine m ON m.medicine_key = f.medicine_key JOIN mart.dim_date d ON d.date_key = f.month_date_key WHERE $__timeFilter(d.full_date) AND h.hospital_type IN ($htype) AND h.hospital_name IN ($hospital) AND m.disease_category IN ($disease) GROUP BY 1, 2 ORDER BY SUM(f.unfulfilled_demand) DESC LIMIT 15"
+      }
+     ],
+     "options": {
+      "showHeader": true,
+      "cellHeight": "sm"
+     },
+     "fieldConfig": {
+      "defaults": {
+       "custom": {
+        "align": "auto",
+        "cellOptions": {
+         "type": "auto"
+        },
+        "minWidth": 60
+       }
+      },
+      "overrides": [
+       {
+        "matcher": {
+         "id": "byName",
+         "options": "status"
+        },
+        "properties": [
+         {
+          "id": "custom.cellOptions",
+          "value": {
+           "type": "color-text"
+          }
+         },
+         {
+          "id": "mappings",
+          "value": [
+           {
+            "type": "value",
+            "options": {
+             "\u2714 On target": {
+              "color": "#73BF69",
+              "text": "\u2714 On target"
+             },
+             "\u25b2 Watch": {
+              "color": "#FF9830",
+              "text": "\u25b2 Watch"
+             },
+             "\u2716 Act": {
+              "color": "#F2495C",
+              "text": "\u2716 Act"
+             },
+             "No target": {
+              "color": "#9fa7b3",
+              "text": "No target"
+             },
+             "Review": {
+              "color": "#FF9830",
+              "text": "Review"
+             },
+             "Review (cold chain)": {
+              "color": "#F2495C",
+              "text": "Review (cold chain)"
+             },
+             "Unknown flag": {
+              "color": "#B877D9",
+              "text": "Unknown flag"
+             }
+            }
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    }
+   ],
+   "gridPos": {
+    "x": 0,
+    "y": 30,
+    "w": 24,
+    "h": 1
+   }
+  }
+ ],
+ "templating": {
+  "list": [
+   {
+    "name": "htype",
+    "label": "Hospital type",
+    "type": "query",
+    "datasource": {
+     "type": "grafana-postgresql-datasource",
+     "uid": "pharma-pg"
+    },
+    "refresh": 1,
+    "sort": 1,
+    "query": "SELECT DISTINCT hospital_type FROM mart.agg_hospital_month_disease ORDER BY 1",
+    "definition": "SELECT DISTINCT hospital_type FROM mart.agg_hospital_month_disease ORDER BY 1",
+    "includeAll": true,
+    "multi": true,
+    "current": {
+     "selected": true,
+     "text": [
+      "All"
+     ],
+     "value": [
+      "$__all"
+     ]
+    },
+    "options": []
+   },
+   {
+    "name": "hospital",
+    "label": "Hospital",
+    "type": "query",
+    "datasource": {
+     "type": "grafana-postgresql-datasource",
+     "uid": "pharma-pg"
+    },
+    "refresh": 1,
+    "sort": 1,
+    "query": "SELECT DISTINCT hospital_name FROM mart.agg_hospital_month_disease ORDER BY 1",
+    "definition": "SELECT DISTINCT hospital_name FROM mart.agg_hospital_month_disease ORDER BY 1",
+    "includeAll": true,
+    "multi": true,
+    "current": {
+     "selected": true,
+     "text": [
+      "All"
+     ],
+     "value": [
+      "$__all"
+     ]
+    },
+    "options": []
+   },
+   {
+    "name": "disease",
+    "label": "Disease category",
+    "type": "query",
+    "datasource": {
+     "type": "grafana-postgresql-datasource",
+     "uid": "pharma-pg"
+    },
+    "refresh": 1,
+    "sort": 1,
+    "query": "SELECT DISTINCT disease_category FROM mart.agg_hospital_month_disease ORDER BY 1",
+    "definition": "SELECT DISTINCT disease_category FROM mart.agg_hospital_month_disease ORDER BY 1",
+    "includeAll": true,
+    "multi": true,
+    "current": {
+     "selected": true,
+     "text": [
+      "All"
+     ],
+     "value": [
+      "$__all"
+     ]
+    },
+    "options": []
+   }
+  ]
+ },
+ "annotations": {
+  "list": []
+ },
+ "links": []
+}
