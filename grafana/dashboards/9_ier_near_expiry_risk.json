@@ -1,0 +1,1321 @@
+{
+ "uid": "ier-expiry",
+ "title": "IER 2 - Near-Expiry Risk Matrix and Value at Risk",
+ "description": "Phase 2 IER BI 2: near-expiry risk matrix (30/60/90 days) and financial at-risk value.",
+ "tags": [
+  "pharma-ier"
+ ],
+ "timezone": "browser",
+ "schemaVersion": 39,
+ "version": 4,
+ "refresh": "1m",
+ "time": {
+  "from": "2025-03-01T00:00:00.000Z",
+  "to": "2026-03-01T00:00:00.000Z"
+ },
+ "style": "dark",
+ "editable": true,
+ "graphTooltip": 1,
+ "panels": [
+  {
+   "id": 1,
+   "type": "text",
+   "title": "",
+   "gridPos": {
+    "x": 0,
+    "y": 0,
+    "w": 16,
+    "h": 4
+   },
+   "options": {
+    "mode": "markdown",
+    "content": "### How much stock value will expire in the next 30 / 60 / 90 days, where is it, and can it still be sold?\n**Decision:** which lots to transfer, promote or return before they expire, and how much money is at risk.  \n**For:** inventory controller and finance (analytical dashboard: diagnose, prioritize)."
+   },
+   "transparent": true,
+   "description": "Filters apply to every panel. KPI tiles show the latest month of the selected period. The latest month can be partial while a refresh is running. Targets are proposed course assumptions (see the scorecard)."
+  },
+  {
+   "id": 2,
+   "type": "stat",
+   "title": "Data through",
+   "description": "Latest warehouse snapshot day in the published IER mart.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "pharma-pg"
+   },
+   "gridPos": {
+    "x": 16,
+    "y": 0,
+    "w": 4,
+    "h": 4
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT to_char(MAX(snapshot_date), 'DD Mon YYYY') AS \"data through\" FROM mart.agg_stock_position_daily"
+    }
+   ],
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "/.*/",
+     "values": false
+    },
+    "colorMode": "none",
+    "graphMode": "none",
+    "textMode": "value",
+    "justifyMode": "center",
+    "orientation": "auto",
+    "wideLayout": false
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "fixed",
+      "fixedColor": "#9fa7b3"
+     }
+    },
+    "overrides": []
+   }
+  },
+  {
+   "id": 3,
+   "type": "stat",
+   "title": "Pipeline last run",
+   "description": "Start of the latest p2_ier_transform run (ops.etl_step_log, server time). The mart is published at the end of that run.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "pharma-pg"
+   },
+   "gridPos": {
+    "x": 20,
+    "y": 0,
+    "w": 4,
+    "h": 4
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT to_char(MAX(started_at), 'DD Mon HH24:MI') AS \"last run\" FROM ops.etl_step_log WHERE dag_id = 'p2_ier_transform'"
+    }
+   ],
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "/.*/",
+     "values": false
+    },
+    "colorMode": "none",
+    "graphMode": "none",
+    "textMode": "value",
+    "justifyMode": "center",
+    "orientation": "auto",
+    "wideLayout": false
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "fixed",
+      "fixedColor": "#9fa7b3"
+     }
+    },
+    "overrides": []
+   }
+  },
+  {
+   "id": 4,
+   "type": "stat",
+   "title": "Value expiring in 0-30 days (goal $0)",
+   "description": "Definition: closing packs x batch cost per pack, lots with 1-30 days to expiry. USD, latest day. Target $0 (watch > 0, act >= $5,000). Exclusions: lots already expired (shown as write-off). Owner: inventory control.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "pharma-pg"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 4,
+    "w": 6,
+    "h": 6
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "format": "time_series",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT snapshot_date::timestamp AS time, COALESCE(SUM(value_usd) FILTER (WHERE expiry_bucket IN ('1 0-30 days')), 0) AS usd FROM mart.agg_expiry_risk_daily WHERE $__timeFilter(snapshot_date) AND warehouse_name IN ($wh) AND disease_category IN ($disease) AND cold_chain_flag IN ($cold) GROUP BY 1 ORDER BY 1"
+    }
+   ],
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "area",
+    "textMode": "value",
+    "justifyMode": "auto",
+    "orientation": "auto",
+    "wideLayout": false
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "#73BF69",
+        "value": null
+       },
+       {
+        "color": "#FF9830",
+        "value": 1
+       },
+       {
+        "color": "#F2495C",
+        "value": 5000
+       }
+      ]
+     },
+     "unit": "currencyUSD"
+    },
+    "overrides": []
+   }
+  },
+  {
+   "id": 5,
+   "type": "stat",
+   "title": "Financial value at risk, 0-90 days",
+   "description": "Definition: value (at batch cost) of lots expiring within 90 days. USD, latest day. Watch >= $5k, act >= $25k (proposed).",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "pharma-pg"
+   },
+   "gridPos": {
+    "x": 6,
+    "y": 4,
+    "w": 6,
+    "h": 6
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "format": "time_series",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT snapshot_date::timestamp AS time, COALESCE(SUM(value_usd) FILTER (WHERE expiry_bucket IN ('1 0-30 days', '2 31-60 days', '3 61-90 days')), 0) AS usd FROM mart.agg_expiry_risk_daily WHERE $__timeFilter(snapshot_date) AND warehouse_name IN ($wh) AND disease_category IN ($disease) AND cold_chain_flag IN ($cold) GROUP BY 1 ORDER BY 1"
+    }
+   ],
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "area",
+    "textMode": "value",
+    "justifyMode": "auto",
+    "orientation": "auto",
+    "wideLayout": false
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "#73BF69",
+        "value": null
+       },
+       {
+        "color": "#FF9830",
+        "value": 5000
+       },
+       {
+        "color": "#F2495C",
+        "value": 25000
+       }
+      ]
+     },
+     "unit": "currencyUSD"
+    },
+    "overrides": []
+   }
+  },
+  {
+   "id": 6,
+   "type": "stat",
+   "title": "Packs below customer min. shelf life",
+   "description": "Definition: packs whose days to expiry are below the medicine's minimum remaining shelf life (180-270 days, dim_medicine) - customers may refuse them, so they must be sold to a willing channel or transferred now.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "pharma-pg"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 4,
+    "w": 6,
+    "h": 6
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "format": "time_series",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT snapshot_date::timestamp AS time, COALESCE(SUM(below_mrsl_packs), 0) AS packs FROM mart.agg_expiry_risk_daily WHERE $__timeFilter(snapshot_date) AND warehouse_name IN ($wh) AND disease_category IN ($disease) AND cold_chain_flag IN ($cold) GROUP BY 1 ORDER BY 1"
+    }
+   ],
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "area",
+    "textMode": "value",
+    "justifyMode": "auto",
+    "orientation": "auto",
+    "wideLayout": false
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "#73BF69",
+        "value": null
+       },
+       {
+        "color": "#FF9830",
+        "value": 1000
+       },
+       {
+        "color": "#F2495C",
+        "value": 10000
+       }
+      ]
+     },
+     "unit": "short"
+    },
+    "overrides": []
+   }
+  },
+  {
+   "id": 7,
+   "type": "stat",
+   "title": "Expired write-off this month (goal $0)",
+   "description": "Definition: packs written off as expired x batch cost per pack, summed per calendar month; tile = latest month (month to date). Target $0.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "pharma-pg"
+   },
+   "gridPos": {
+    "x": 18,
+    "y": 4,
+    "w": 6,
+    "h": 6
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "format": "time_series",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT date_trunc('month', snapshot_date)::timestamp AS time, COALESCE(SUM(expired_value_usd), 0) AS usd FROM mart.agg_expiry_risk_daily WHERE $__timeFilter(snapshot_date) AND warehouse_name IN ($wh) AND disease_category IN ($disease) AND cold_chain_flag IN ($cold) GROUP BY 1 ORDER BY 1"
+    }
+   ],
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "area",
+    "textMode": "value",
+    "justifyMode": "auto",
+    "orientation": "auto",
+    "wideLayout": false
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "#73BF69",
+        "value": null
+       },
+       {
+        "color": "#FF9830",
+        "value": 1
+       },
+       {
+        "color": "#F2495C",
+        "value": 5000
+       }
+      ]
+     },
+     "unit": "currencyUSD"
+    },
+    "overrides": []
+   }
+  },
+  {
+   "id": 8,
+   "type": "row",
+   "title": "Where is the risk, and is it growing?",
+   "collapsed": false,
+   "panels": [],
+   "gridPos": {
+    "x": 0,
+    "y": 10,
+    "w": 24,
+    "h": 1
+   }
+  },
+  {
+   "id": 9,
+   "type": "table",
+   "title": "Risk matrix: value (USD) by warehouse x days to expiry (latest day)",
+   "description": "The 30/60/90-day risk matrix. Cell colour repeats the number (green = $0, orange = some value, red >= $5,000); read the number, not the colour. 91-180 days is the early-warning column.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "pharma-pg"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 11,
+    "w": 13,
+    "h": 9
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT warehouse_name AS warehouse, ROUND(COALESCE(SUM(value_usd) FILTER (WHERE expiry_bucket IN ('1 0-30 days')), 0)::numeric) AS \"0-30 days\", ROUND(COALESCE(SUM(value_usd) FILTER (WHERE expiry_bucket IN ('2 31-60 days')), 0)::numeric) AS \"31-60 days\", ROUND(COALESCE(SUM(value_usd) FILTER (WHERE expiry_bucket IN ('3 61-90 days')), 0)::numeric) AS \"61-90 days\", ROUND(COALESCE(SUM(value_usd) FILTER (WHERE expiry_bucket IN ('1 0-30 days', '2 31-60 days', '3 61-90 days')), 0)::numeric) AS \"total 0-90\", ROUND(COALESCE(SUM(value_usd) FILTER (WHERE expiry_bucket IN ('4 91-180 days')), 0)::numeric) AS \"91-180 days\", COALESCE(SUM(lots) FILTER (WHERE expiry_bucket IN ('1 0-30 days', '2 31-60 days', '3 61-90 days')), 0) AS \"lots 0-90\" FROM mart.agg_expiry_risk_daily WHERE snapshot_date = (SELECT MAX(snapshot_date) FROM mart.agg_expiry_risk_daily WHERE $__timeFilter(snapshot_date)) AND warehouse_name IN ($wh) AND disease_category IN ($disease) AND cold_chain_flag IN ($cold) GROUP BY 1 ORDER BY 5 DESC, 1"
+    }
+   ],
+   "options": {
+    "showHeader": true,
+    "cellHeight": "sm"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "align": "auto",
+      "cellOptions": {
+       "type": "auto"
+      },
+      "minWidth": 60
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "0-30 days"
+      },
+      "properties": [
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "color-background",
+         "mode": "gradient"
+        }
+       },
+       {
+        "id": "thresholds",
+        "value": {
+         "mode": "absolute",
+         "steps": [
+          {
+           "color": "#73BF69",
+           "value": null
+          },
+          {
+           "color": "#FF9830",
+           "value": 1
+          },
+          {
+           "color": "#F2495C",
+           "value": 5000
+          }
+         ]
+        }
+       },
+       {
+        "id": "color",
+        "value": {
+         "mode": "thresholds"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "31-60 days"
+      },
+      "properties": [
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "color-background",
+         "mode": "gradient"
+        }
+       },
+       {
+        "id": "thresholds",
+        "value": {
+         "mode": "absolute",
+         "steps": [
+          {
+           "color": "#73BF69",
+           "value": null
+          },
+          {
+           "color": "#FF9830",
+           "value": 1
+          },
+          {
+           "color": "#F2495C",
+           "value": 5000
+          }
+         ]
+        }
+       },
+       {
+        "id": "color",
+        "value": {
+         "mode": "thresholds"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "61-90 days"
+      },
+      "properties": [
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "color-background",
+         "mode": "gradient"
+        }
+       },
+       {
+        "id": "thresholds",
+        "value": {
+         "mode": "absolute",
+         "steps": [
+          {
+           "color": "#73BF69",
+           "value": null
+          },
+          {
+           "color": "#FF9830",
+           "value": 1
+          },
+          {
+           "color": "#F2495C",
+           "value": 5000
+          }
+         ]
+        }
+       },
+       {
+        "id": "color",
+        "value": {
+         "mode": "thresholds"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "total 0-90"
+      },
+      "properties": [
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "color-background",
+         "mode": "gradient"
+        }
+       },
+       {
+        "id": "thresholds",
+        "value": {
+         "mode": "absolute",
+         "steps": [
+          {
+           "color": "#73BF69",
+           "value": null
+          },
+          {
+           "color": "#FF9830",
+           "value": 1
+          },
+          {
+           "color": "#F2495C",
+           "value": 5000
+          }
+         ]
+        }
+       },
+       {
+        "id": "color",
+        "value": {
+         "mode": "thresholds"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": 10,
+   "type": "timeseries",
+   "title": "Value at risk per day by expiry window (USD)",
+   "description": "Value moving through the 90/60/30-day windows. A line that rises and then drops to 0 was sold, transferred or written off.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "pharma-pg"
+   },
+   "gridPos": {
+    "x": 13,
+    "y": 11,
+    "w": 11,
+    "h": 9
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "format": "time_series",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT snapshot_date::timestamp AS time, substr(expiry_bucket, 3) AS metric, SUM(value_usd) AS usd FROM mart.agg_expiry_risk_daily WHERE $__timeFilter(snapshot_date) AND warehouse_name IN ($wh) AND disease_category IN ($disease) AND cold_chain_flag IN ($cold) AND expiry_bucket IN ('1 0-30 days', '2 31-60 days', '3 61-90 days') GROUP BY 1, 2 ORDER BY 1"
+    }
+   ],
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "showLegend": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "palette-classic"
+     },
+     "custom": {
+      "drawStyle": "line",
+      "lineWidth": 2,
+      "fillOpacity": 0,
+      "gradientMode": "none",
+      "lineInterpolation": "smooth",
+      "showPoints": "auto",
+      "spanNulls": true,
+      "stacking": {
+       "mode": "none",
+       "group": "A"
+      }
+     },
+     "unit": "currencyUSD"
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "0-30 days"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#F2495C"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "31-60 days"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#FF9830"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "61-90 days"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#C8A2C8"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": 11,
+   "type": "row",
+   "title": "Which lots do we move first?",
+   "collapsed": false,
+   "panels": [],
+   "gridPos": {
+    "x": 0,
+    "y": 20,
+    "w": 24,
+    "h": 1
+   }
+  },
+  {
+   "id": 12,
+   "type": "table",
+   "title": "Act first: lots expiring within 180 days (latest day)",
+   "description": "days_to_sell = packs / average daily demand of that medicine in that warehouse (28 days). Sells in time if it needs <= 80% of the days left; Transfer or promote if <= 150%; otherwise write-off risk. Read from the lot-level fact (the Postgres table is partitioned by snapshot_date, so only the latest month's partition is scanned).",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "pharma-pg"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 21,
+    "w": 15,
+    "h": 10
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "WITH d AS (SELECT warehouse_id, medicine_id, adu FROM mart.agg_stock_position_daily WHERE snapshot_date = (SELECT MAX(snapshot_date) FROM mart.agg_stock_position_daily)), l AS (SELECT w.warehouse_name, w.warehouse_id, m.medicine_id, m.generic_name, m.disease_category, m.cold_chain_flag, f.warehouse_lot_id, to_char(to_date(f.expiry_date_key::text, 'YYYYMMDD'), 'YYYY-MM-DD') AS expiry_date, f.days_to_expiry, f.closing_qty, f.closing_value_usd FROM mart.fact_inventory_snapshot f JOIN mart.dim_warehouse w ON w.warehouse_key = f.warehouse_key JOIN mart.dim_medicine m ON m.medicine_key = f.medicine_key WHERE f.snapshot_date = (SELECT MAX(snapshot_date) FROM mart.agg_expiry_risk_daily WHERE $__timeFilter(snapshot_date)) AND f.closing_qty > 0 AND f.days_to_expiry BETWEEN 1 AND 180) SELECT l.warehouse_name AS warehouse, l.warehouse_lot_id AS lot, l.generic_name AS medicine, l.expiry_date, l.days_to_expiry AS days_left, l.closing_qty AS packs, ROUND(l.closing_value_usd::numeric) AS value_usd, d.adu AS demand_per_day, ROUND((l.closing_qty / NULLIF(d.adu, 0))::numeric) AS days_to_sell, CASE WHEN d.adu > 0 AND l.closing_qty / d.adu <= l.days_to_expiry * 0.8 THEN '\u2714 Sells in time' WHEN d.adu > 0 AND l.closing_qty / d.adu <= l.days_to_expiry * 1.5 THEN '\u25b2 Transfer or promote' ELSE '\u2716 Write-off risk' END AS status FROM l LEFT JOIN d ON d.warehouse_id = l.warehouse_id AND d.medicine_id = l.medicine_id WHERE l.warehouse_name IN ($wh) AND l.disease_category IN ($disease) AND l.cold_chain_flag IN ($cold) ORDER BY l.days_to_expiry, l.closing_value_usd DESC LIMIT 15"
+    }
+   ],
+   "options": {
+    "showHeader": true,
+    "cellHeight": "sm"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "align": "auto",
+      "cellOptions": {
+       "type": "auto"
+      },
+      "minWidth": 60
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "status"
+      },
+      "properties": [
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "color-text"
+        }
+       },
+       {
+        "id": "mappings",
+        "value": [
+         {
+          "type": "value",
+          "options": {
+           "\u2714 On target": {
+            "color": "#73BF69",
+            "text": "\u2714 On target"
+           },
+           "\u25b2 Watch": {
+            "color": "#FF9830",
+            "text": "\u25b2 Watch"
+           },
+           "\u2716 Act": {
+            "color": "#F2495C",
+            "text": "\u2716 Act"
+           },
+           "No target": {
+            "color": "#9fa7b3",
+            "text": "No target"
+           },
+           "Review": {
+            "color": "#FF9830",
+            "text": "Review"
+           },
+           "Review (cold chain)": {
+            "color": "#F2495C",
+            "text": "Review (cold chain)"
+           },
+           "Unknown flag": {
+            "color": "#B877D9",
+            "text": "Unknown flag"
+           },
+           "\u2716 Stocked out": {
+            "color": "#F2495C",
+            "text": "\u2716 Stocked out"
+           },
+           "\u25b2 Below safety stock": {
+            "color": "#FF9830",
+            "text": "\u25b2 Below safety stock"
+           },
+           "\u2714 Sells in time": {
+            "color": "#73BF69",
+            "text": "\u2714 Sells in time"
+           },
+           "\u25b2 Transfer or promote": {
+            "color": "#FF9830",
+            "text": "\u25b2 Transfer or promote"
+           },
+           "\u2716 Write-off risk": {
+            "color": "#F2495C",
+            "text": "\u2716 Write-off risk"
+           },
+           "Transfer": {
+            "color": "#5794F2",
+            "text": "Transfer"
+           },
+           "Reorder": {
+            "color": "#B877D9",
+            "text": "Reorder"
+           }
+          }
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": 13,
+   "type": "table",
+   "title": "Scorecard: latest day vs previous month-end and target",
+   "description": "Month-end snapshot values (stock is semi-additive: never summed across days).",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "pharma-pg"
+   },
+   "gridPos": {
+    "x": 15,
+    "y": 21,
+    "w": 9,
+    "h": 10
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "WITH m AS (SELECT snapshot_date AS month_start, COALESCE(SUM(value_usd) FILTER (WHERE expiry_bucket IN ('1 0-30 days')), 0) AS v30, COALESCE(SUM(value_usd) FILTER (WHERE expiry_bucket IN ('1 0-30 days', '2 31-60 days', '3 61-90 days')), 0) AS v90, COALESCE(SUM(below_mrsl_packs), 0) AS mrsl, COALESCE(SUM(lots) FILTER (WHERE expiry_bucket IN ('1 0-30 days', '2 31-60 days', '3 61-90 days')), 0) AS lots90, COALESCE(SUM(value_usd) FILTER (WHERE expiry_bucket = '4 91-180 days'), 0) AS v180 FROM mart.agg_expiry_risk_daily WHERE warehouse_name IN ($wh) AND disease_category IN ($disease) AND cold_chain_flag IN ($cold) AND snapshot_date IN (SELECT MAX(snapshot_date) FROM mart.agg_expiry_risk_daily WHERE $__timeFilter(snapshot_date) GROUP BY date_trunc('month', snapshot_date)) GROUP BY snapshot_date), r AS (SELECT *, ROW_NUMBER() OVER (ORDER BY month_start DESC) AS rn FROM m) SELECT 'Value expiring 0-30 days (USD)' AS kpi, ROUND((MAX(v30) FILTER (WHERE rn = 1))::numeric, 0) AS latest, ROUND((MAX(v30) FILTER (WHERE rn = 2))::numeric, 0) AS prior, '0' AS target, CASE WHEN MAX(v30) FILTER (WHERE rn = 1) <= 0 THEN '\u2714 On target' WHEN MAX(v30) FILTER (WHERE rn = 1) <= 4999 THEN '\u25b2 Watch' ELSE '\u2716 Act' END AS status FROM r UNION ALL SELECT 'Value at risk 0-90 days (USD)' AS kpi, ROUND((MAX(v90) FILTER (WHERE rn = 1))::numeric, 0) AS latest, ROUND((MAX(v90) FILTER (WHERE rn = 2))::numeric, 0) AS prior, '< 5,000' AS target, CASE WHEN MAX(v90) FILTER (WHERE rn = 1) <= 4999 THEN '\u2714 On target' WHEN MAX(v90) FILTER (WHERE rn = 1) <= 24999 THEN '\u25b2 Watch' ELSE '\u2716 Act' END AS status FROM r UNION ALL SELECT 'Lots expiring within 90 days' AS kpi, ROUND((MAX(lots90) FILTER (WHERE rn = 1))::numeric, 0) AS latest, ROUND((MAX(lots90) FILTER (WHERE rn = 2))::numeric, 0) AS prior, 'lower is better' AS target, 'No target' AS status FROM r UNION ALL SELECT 'Early warning 91-180 days (USD)' AS kpi, ROUND((MAX(v180) FILTER (WHERE rn = 1))::numeric, 0) AS latest, ROUND((MAX(v180) FILTER (WHERE rn = 2))::numeric, 0) AS prior, 'context' AS target, 'No target' AS status FROM r UNION ALL SELECT 'Packs below min. shelf life' AS kpi, ROUND((MAX(mrsl) FILTER (WHERE rn = 1))::numeric, 0) AS latest, ROUND((MAX(mrsl) FILTER (WHERE rn = 2))::numeric, 0) AS prior, '< 1,000' AS target, CASE WHEN MAX(mrsl) FILTER (WHERE rn = 1) <= 999 THEN '\u2714 On target' WHEN MAX(mrsl) FILTER (WHERE rn = 1) <= 9999 THEN '\u25b2 Watch' ELSE '\u2716 Act' END AS status FROM r"
+    }
+   ],
+   "options": {
+    "showHeader": true,
+    "cellHeight": "sm"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "align": "auto",
+      "cellOptions": {
+       "type": "auto"
+      },
+      "minWidth": 60
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "status"
+      },
+      "properties": [
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "color-text"
+        }
+       },
+       {
+        "id": "mappings",
+        "value": [
+         {
+          "type": "value",
+          "options": {
+           "\u2714 On target": {
+            "color": "#73BF69",
+            "text": "\u2714 On target"
+           },
+           "\u25b2 Watch": {
+            "color": "#FF9830",
+            "text": "\u25b2 Watch"
+           },
+           "\u2716 Act": {
+            "color": "#F2495C",
+            "text": "\u2716 Act"
+           },
+           "No target": {
+            "color": "#9fa7b3",
+            "text": "No target"
+           },
+           "Review": {
+            "color": "#FF9830",
+            "text": "Review"
+           },
+           "Review (cold chain)": {
+            "color": "#F2495C",
+            "text": "Review (cold chain)"
+           },
+           "Unknown flag": {
+            "color": "#B877D9",
+            "text": "Unknown flag"
+           },
+           "\u2716 Stocked out": {
+            "color": "#F2495C",
+            "text": "\u2716 Stocked out"
+           },
+           "\u25b2 Below safety stock": {
+            "color": "#FF9830",
+            "text": "\u25b2 Below safety stock"
+           },
+           "\u2714 Sells in time": {
+            "color": "#73BF69",
+            "text": "\u2714 Sells in time"
+           },
+           "\u25b2 Transfer or promote": {
+            "color": "#FF9830",
+            "text": "\u25b2 Transfer or promote"
+           },
+           "\u2716 Write-off risk": {
+            "color": "#F2495C",
+            "text": "\u2716 Write-off risk"
+           },
+           "Transfer": {
+            "color": "#5794F2",
+            "text": "Transfer"
+           },
+           "Reorder": {
+            "color": "#B877D9",
+            "text": "Reorder"
+           }
+          }
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": 17,
+   "type": "row",
+   "title": "Detail (one click away): write-offs by month, risk by medicine, shelf life at arrival",
+   "collapsed": true,
+   "panels": [
+    {
+     "id": 14,
+     "type": "timeseries",
+     "title": "Expired write-off per month (USD at batch cost)",
+     "description": "",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "gridPos": {
+      "x": 0,
+      "y": 32,
+      "w": 12,
+      "h": 8
+     },
+     "targets": [
+      {
+       "refId": "A",
+       "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pharma-pg"
+       },
+       "format": "time_series",
+       "rawQuery": true,
+       "editorMode": "code",
+       "rawSql": "SELECT date_trunc('month', snapshot_date)::timestamp AS time, SUM(expired_value_usd) AS \"expired USD\" FROM mart.agg_expiry_risk_daily WHERE $__timeFilter(snapshot_date) AND warehouse_name IN ($wh) AND disease_category IN ($disease) AND cold_chain_flag IN ($cold) GROUP BY 1 ORDER BY 1"
+      }
+     ],
+     "options": {
+      "legend": {
+       "displayMode": "list",
+       "placement": "bottom",
+       "showLegend": true
+      },
+      "tooltip": {
+       "mode": "multi",
+       "sort": "desc"
+      }
+     },
+     "fieldConfig": {
+      "defaults": {
+       "color": {
+        "mode": "palette-classic"
+       },
+       "custom": {
+        "drawStyle": "bars",
+        "lineWidth": 2,
+        "fillOpacity": 85,
+        "gradientMode": "none",
+        "lineInterpolation": "linear",
+        "showPoints": "auto",
+        "spanNulls": true,
+        "stacking": {
+         "mode": "none",
+         "group": "A"
+        }
+       },
+       "unit": "currencyUSD"
+      },
+      "overrides": [
+       {
+        "matcher": {
+         "id": "byName",
+         "options": "expired USD"
+        },
+        "properties": [
+         {
+          "id": "color",
+          "value": {
+           "mode": "fixed",
+           "fixedColor": "#F2495C"
+          }
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "id": 15,
+     "type": "barchart",
+     "title": "Value expiring within 180 days by medicine (latest day)",
+     "description": "",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "gridPos": {
+      "x": 12,
+      "y": 32,
+      "w": 12,
+      "h": 8
+     },
+     "targets": [
+      {
+       "refId": "A",
+       "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pharma-pg"
+       },
+       "format": "table",
+       "rawQuery": true,
+       "editorMode": "code",
+       "rawSql": "SELECT generic_name AS medicine, ROUND(SUM(value_usd)::numeric) AS usd FROM mart.agg_expiry_risk_daily WHERE snapshot_date = (SELECT MAX(snapshot_date) FROM mart.agg_expiry_risk_daily WHERE $__timeFilter(snapshot_date)) AND warehouse_name IN ($wh) AND disease_category IN ($disease) AND cold_chain_flag IN ($cold) AND expiry_bucket IN ('1 0-30 days', '2 31-60 days', '3 61-90 days', '4 91-180 days') GROUP BY 1 ORDER BY 2 DESC LIMIT 10"
+      }
+     ],
+     "options": {
+      "orientation": "horizontal",
+      "xField": "medicine",
+      "xTickLabelRotation": 0,
+      "showValue": "auto",
+      "stacking": "none",
+      "groupWidth": 0.7,
+      "barWidth": 0.9,
+      "legend": {
+       "displayMode": "list",
+       "placement": "bottom",
+       "showLegend": true
+      },
+      "tooltip": {
+       "mode": "multi",
+       "sort": "none"
+      }
+     },
+     "fieldConfig": {
+      "defaults": {
+       "color": {
+        "mode": "palette-classic"
+       },
+       "custom": {
+        "fillOpacity": 85,
+        "gradientMode": "none",
+        "lineWidth": 0
+       },
+       "unit": "currencyUSD"
+      },
+      "overrides": [
+       {
+        "matcher": {
+         "id": "byName",
+         "options": "usd"
+        },
+        "properties": [
+         {
+          "id": "color",
+          "value": {
+           "mode": "fixed",
+           "fixedColor": "#8AA4C8"
+          }
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "id": 16,
+     "type": "table",
+     "title": "Shelf life left when stock arrives at the warehouse (selected period)",
+     "description": "",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "gridPos": {
+      "x": 0,
+      "y": 40,
+      "w": 24,
+      "h": 7
+     },
+     "targets": [
+      {
+       "refId": "A",
+       "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pharma-pg"
+       },
+       "format": "table",
+       "rawQuery": true,
+       "editorMode": "code",
+       "rawSql": "SELECT w.warehouse_name AS warehouse, COUNT(*) AS lots_received, ROUND(AVG(f.days_to_expiry)) AS avg_days_left_at_arrival, MIN(f.days_to_expiry) AS min_days_left FROM mart.fact_inventory_snapshot f JOIN mart.dim_warehouse w ON w.warehouse_key = f.warehouse_key WHERE f.received_qty > 0 AND $__timeFilter(f.snapshot_date) GROUP BY 1 ORDER BY 3"
+      }
+     ],
+     "options": {
+      "showHeader": true,
+      "cellHeight": "sm"
+     },
+     "fieldConfig": {
+      "defaults": {
+       "custom": {
+        "align": "auto",
+        "cellOptions": {
+         "type": "auto"
+        },
+        "minWidth": 60
+       }
+      },
+      "overrides": []
+     }
+    }
+   ],
+   "gridPos": {
+    "x": 0,
+    "y": 31,
+    "w": 24,
+    "h": 1
+   }
+  }
+ ],
+ "templating": {
+  "list": [
+   {
+    "name": "wh",
+    "label": "Warehouse",
+    "type": "query",
+    "datasource": {
+     "type": "grafana-postgresql-datasource",
+     "uid": "pharma-pg"
+    },
+    "refresh": 1,
+    "sort": 1,
+    "query": "SELECT DISTINCT warehouse_name FROM mart.agg_stock_position_daily ORDER BY 1",
+    "definition": "SELECT DISTINCT warehouse_name FROM mart.agg_stock_position_daily ORDER BY 1",
+    "includeAll": true,
+    "multi": true,
+    "current": {
+     "selected": true,
+     "text": [
+      "All"
+     ],
+     "value": [
+      "$__all"
+     ]
+    },
+    "options": []
+   },
+   {
+    "name": "disease",
+    "label": "Disease category",
+    "type": "query",
+    "datasource": {
+     "type": "grafana-postgresql-datasource",
+     "uid": "pharma-pg"
+    },
+    "refresh": 1,
+    "sort": 1,
+    "query": "SELECT DISTINCT disease_category FROM mart.agg_stock_position_daily ORDER BY 1",
+    "definition": "SELECT DISTINCT disease_category FROM mart.agg_stock_position_daily ORDER BY 1",
+    "includeAll": true,
+    "multi": true,
+    "current": {
+     "selected": true,
+     "text": [
+      "All"
+     ],
+     "value": [
+      "$__all"
+     ]
+    },
+    "options": []
+   },
+   {
+    "name": "cold",
+    "label": "Cold-chain medicine",
+    "type": "custom",
+    "query": "Y,N",
+    "includeAll": true,
+    "multi": true,
+    "current": {
+     "selected": true,
+     "text": [
+      "All"
+     ],
+     "value": [
+      "$__all"
+     ]
+    },
+    "options": [
+     {
+      "text": "Y",
+      "value": "Y",
+      "selected": false
+     },
+     {
+      "text": "N",
+      "value": "N",
+      "selected": false
+     }
+    ]
+   }
+  ]
+ },
+ "annotations": {
+  "list": []
+ },
+ "links": []
+}

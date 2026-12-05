@@ -1,0 +1,32 @@
+digraph IER {
+  graph [rankdir=LR, fontname="Helvetica", fontsize=11, nodesep=0.25, ranksep=0.9, bgcolor="white", label="IER data mart (Phase 2): 3 fact tables sharing conformed dimensions = fact constellation\n(dim_date and dim_medicine are the SAME tables used by the Phase 1 sales/demand facts)", labelloc=t];
+  node [shape=plaintext, fontname="Helvetica", fontsize=9];
+  edge [color="#7a869a", arrowsize=0.6];
+  fact_inventory_snapshot [label=<<table border="0" cellborder="1" cellspacing="0" cellpadding="3" bgcolor="#fde2c8">
+   <tr><td bgcolor="#f29d4b"><b>fact_inventory_snapshot</b><br/>periodic snapshot: lot x day<br/>partitioned by snapshot_date</td></tr>
+   <tr><td align="left">snapshot_date_key, expiry_date_key (FK dim_date)<br/>warehouse_key, medicine_key, batch_key,<br/>zone_key, inv_status_key (FKs)<br/>warehouse_lot_id, inventory_snapshot_id (degenerate)<br/>opening / received / available / reserved /<br/>picked / shipped / damaged / expired / closing qty<br/>days_to_expiry, unit_cost_usd, closing_value_usd</td></tr></table>>];
+  fact_manufacturing_batch [label=<<table border="0" cellborder="1" cellspacing="0" cellpadding="3" bgcolor="#fde2c8">
+   <tr><td bgcolor="#f29d4b"><b>fact_manufacturing_batch</b><br/>accumulating snapshot: batch</td></tr>
+   <tr><td align="left">order / start / completion / release /<br/>expiry date keys, batch_key, medicine_key, plant_key<br/>planned / actual / rejected / released qty, yield %<br/>lead time, delay days, costs</td></tr></table>>];
+  fact_inbound_delivery [label=<<table border="0" cellborder="1" cellspacing="0" cellpadding="3" bgcolor="#fde2c8">
+   <tr><td bgcolor="#f29d4b"><b>fact_inbound_delivery</b><br/>transaction: shipment line</td></tr>
+   <tr><td align="left">dispatch / promised / actual date keys<br/>medicine, batch, plant, warehouse, carrier keys<br/>shipped / received / damaged / short qty<br/>transit h, freight USD, on_time, in_full, otif</td></tr></table>>];
+  dim_date [label=<<table border="0" cellborder="1" cellspacing="0" cellpadding="3" bgcolor="#dbe8ff"><tr><td bgcolor="#7aa7f0"><b>dim_date</b> (conformed)</td></tr><tr><td align="left">date_key, full_date, year &gt; quarter &gt; month &gt; day<br/>role views: dim_snapshot_date, expiry, release...</td></tr></table>>];
+  dim_medicine [label=<<table border="0" cellborder="1" cellspacing="0" cellpadding="3" bgcolor="#dbe8ff"><tr><td bgcolor="#7aa7f0"><b>dim_medicine</b> (conformed, SCD2)</td></tr><tr><td align="left">medicine_key, medicine_id, generic_name, disease_category,<br/>cold_chain_flag, safety_stock_days, review cycle, lead time,<br/>min_remaining_shelf_life_days, unit cost (tracked)</td></tr></table>>];
+  dim_warehouse [label=<<table border="0" cellborder="1" cellspacing="0" cellpadding="3" bgcolor="#e3f4df"><tr><td bgcolor="#8fcf80"><b>dim_warehouse</b> (SCD1)</td></tr><tr><td align="left">warehouse_id, name, region, city, state,<br/>total_capacity_packs, is_cold_chain_hub</td></tr></table>>];
+  dim_batch [label=<<table border="0" cellborder="1" cellspacing="0" cellpadding="3" bgcolor="#e3f4df"><tr><td bgcolor="#8fcf80"><b>dim_batch</b> (SCD1)</td></tr><tr><td align="left">production_batch_id, order id, plant, status,<br/>release_date, expiry_date, shelf life at release,<br/>cost_per_released_pack_usd</td></tr></table>>];
+  dim_storage_zone [label=<<table border="0" cellborder="1" cellspacing="0" cellpadding="3" bgcolor="#e3f4df"><tr><td bgcolor="#8fcf80"><b>dim_storage_zone</b></td></tr><tr><td align="left">storage_zone_id, warehouse_id,<br/>storage_condition, zone_type</td></tr></table>>];
+  dim_inventory_status [label=<<table border="0" cellborder="1" cellspacing="0" cellpadding="3" bgcolor="#e3f4df"><tr><td bgcolor="#8fcf80"><b>dim_inventory_status</b> (junk)</td></tr><tr><td align="left">inventory status, activity, stockout,<br/>near-expiry, FEFO, cycle-count flags</td></tr></table>>];
+  dim_plant [label=<<table border="0" cellborder="1" cellspacing="0" cellpadding="3" bgcolor="#e3f4df"><tr><td bgcolor="#8fcf80"><b>dim_plant</b></td></tr><tr><td align="left">plant_id, gln, plant_name</td></tr></table>>];
+  dim_carrier [label=<<table border="0" cellborder="1" cellspacing="0" cellpadding="3" bgcolor="#e3f4df"><tr><td bgcolor="#8fcf80"><b>dim_carrier</b></td></tr><tr><td align="left">carrier_id, carrier_name</td></tr></table>>];
+  p1 [label=<<table border="0" cellborder="1" cellspacing="0" cellpadding="3" bgcolor="#f1f1f1"><tr><td><font color="#666">Phase 1 facts (fact_sales,<br/>fact_hospital_demand) share<br/>dim_date + dim_medicine</font></td></tr></table>>];
+  {rank=same; dim_warehouse; dim_storage_zone; dim_inventory_status}
+  {rank=same; fact_inventory_snapshot; fact_manufacturing_batch; fact_inbound_delivery}
+  {rank=same; dim_date; dim_medicine; dim_batch; dim_plant; dim_carrier}
+  dim_warehouse -> fact_inventory_snapshot; dim_storage_zone -> fact_inventory_snapshot; dim_inventory_status -> fact_inventory_snapshot;
+  dim_warehouse -> fact_inbound_delivery;
+  fact_inventory_snapshot -> dim_date [dir=back]; fact_inventory_snapshot -> dim_medicine [dir=back]; fact_inventory_snapshot -> dim_batch [dir=back];
+  fact_manufacturing_batch -> dim_date [dir=back]; fact_manufacturing_batch -> dim_medicine [dir=back]; fact_manufacturing_batch -> dim_batch [dir=back]; fact_manufacturing_batch -> dim_plant [dir=back];
+  fact_inbound_delivery -> dim_date [dir=back]; fact_inbound_delivery -> dim_medicine [dir=back]; fact_inbound_delivery -> dim_batch [dir=back]; fact_inbound_delivery -> dim_plant [dir=back]; fact_inbound_delivery -> dim_carrier [dir=back];
+  dim_date -> p1 [style=dashed]; dim_medicine -> p1 [style=dashed];
+}

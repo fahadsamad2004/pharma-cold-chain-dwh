@@ -1,0 +1,1367 @@
+{
+ "uid": "ier-stock",
+ "title": "IER 1 - Warehouse Stockout vs Overstock Monitoring",
+ "description": "Phase 2 IER BI 1: real-time regional warehouse stockout vs overstock threshold monitoring.",
+ "tags": [
+  "pharma-ier"
+ ],
+ "timezone": "browser",
+ "schemaVersion": 39,
+ "version": 4,
+ "refresh": "1m",
+ "time": {
+  "from": "2025-03-01T00:00:00.000Z",
+  "to": "2026-03-01T00:00:00.000Z"
+ },
+ "style": "dark",
+ "editable": true,
+ "graphTooltip": 1,
+ "panels": [
+  {
+   "id": 1,
+   "type": "text",
+   "title": "",
+   "gridPos": {
+    "x": 0,
+    "y": 0,
+    "w": 16,
+    "h": 4
+   },
+   "options": {
+    "mode": "markdown",
+    "content": "### Which warehouse x medicine lines are about to run out, and where is stock piling up?\n**Decision:** what to reorder or transfer today, and which overstock to stop replenishing.  \n**For:** replenishment planners and warehouse managers (operational dashboard: prioritize, act). A line = one medicine in one warehouse."
+   },
+   "transparent": true,
+   "description": "Filters apply to every panel. KPI tiles show the latest month of the selected period. The latest month can be partial while a refresh is running. Targets are proposed course assumptions (see the scorecard)."
+  },
+  {
+   "id": 2,
+   "type": "stat",
+   "title": "Data through",
+   "description": "Latest warehouse snapshot day in the published IER mart.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "pharma-pg"
+   },
+   "gridPos": {
+    "x": 16,
+    "y": 0,
+    "w": 4,
+    "h": 4
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT to_char(MAX(snapshot_date), 'DD Mon YYYY') AS \"data through\" FROM mart.agg_stock_position_daily"
+    }
+   ],
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "/.*/",
+     "values": false
+    },
+    "colorMode": "none",
+    "graphMode": "none",
+    "textMode": "value",
+    "justifyMode": "center",
+    "orientation": "auto",
+    "wideLayout": false
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "fixed",
+      "fixedColor": "#9fa7b3"
+     }
+    },
+    "overrides": []
+   }
+  },
+  {
+   "id": 3,
+   "type": "stat",
+   "title": "Pipeline last run",
+   "description": "Start of the latest p2_ier_transform run (ops.etl_step_log, server time). The mart is published at the end of that run.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "pharma-pg"
+   },
+   "gridPos": {
+    "x": 20,
+    "y": 0,
+    "w": 4,
+    "h": 4
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT to_char(MAX(started_at), 'DD Mon HH24:MI') AS \"last run\" FROM ops.etl_step_log WHERE dag_id = 'p2_ier_transform'"
+    }
+   ],
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "/.*/",
+     "values": false
+    },
+    "colorMode": "none",
+    "graphMode": "none",
+    "textMode": "value",
+    "justifyMode": "center",
+    "orientation": "auto",
+    "wideLayout": false
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "fixed",
+      "fixedColor": "#9fa7b3"
+     }
+    },
+    "overrides": []
+   }
+  },
+  {
+   "id": 4,
+   "type": "stat",
+   "title": "Stocked-out lines (goal 0)",
+   "description": "Definition: lines with 0 packs on hand although packs were shipped in the last 28 days (demand exists). Unit/grain: count of warehouse x medicine lines, per day; tile = latest day. Target 0 (watch 1-9, act >= 10). Exclusions: lines with no demand in 28 days. Owner: replenishment planning; refreshed each pipeline run.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "pharma-pg"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 4,
+    "w": 6,
+    "h": 6
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "format": "time_series",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT snapshot_date::timestamp AS time, COUNT(*) FILTER (WHERE stock_status = 'Stocked out') AS lines FROM mart.agg_stock_position_daily WHERE $__timeFilter(snapshot_date) AND warehouse_name IN ($wh) AND disease_category IN ($disease) AND cold_chain_flag IN ($cold) GROUP BY 1 ORDER BY 1"
+    }
+   ],
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "area",
+    "textMode": "value",
+    "justifyMode": "auto",
+    "orientation": "auto",
+    "wideLayout": false
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "#73BF69",
+        "value": null
+       },
+       {
+        "color": "#FF9830",
+        "value": 1
+       },
+       {
+        "color": "#F2495C",
+        "value": 10
+       }
+      ]
+     },
+     "unit": "short"
+    },
+    "overrides": []
+   }
+  },
+  {
+   "id": 5,
+   "type": "stat",
+   "title": "Lines below safety stock (goal <= 10)",
+   "description": "Definition: days of cover (on hand / avg daily shipped, trailing 28 days) below the medicine's safety-stock days (dim_medicine). Count of lines, latest day. Target <= 10 (act >= 25).",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "pharma-pg"
+   },
+   "gridPos": {
+    "x": 6,
+    "y": 4,
+    "w": 6,
+    "h": 6
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "format": "time_series",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT snapshot_date::timestamp AS time, COUNT(*) FILTER (WHERE stock_status = 'At risk') AS lines FROM mart.agg_stock_position_daily WHERE $__timeFilter(snapshot_date) AND warehouse_name IN ($wh) AND disease_category IN ($disease) AND cold_chain_flag IN ($cold) GROUP BY 1 ORDER BY 1"
+    }
+   ],
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "area",
+    "textMode": "value",
+    "justifyMode": "auto",
+    "orientation": "auto",
+    "wideLayout": false
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "#73BF69",
+        "value": null
+       },
+       {
+        "color": "#FF9830",
+        "value": 11
+       },
+       {
+        "color": "#F2495C",
+        "value": 25
+       }
+      ]
+     },
+     "unit": "short"
+    },
+    "overrides": []
+   }
+  },
+  {
+   "id": 6,
+   "type": "stat",
+   "title": "Stock value in overstock (goal <= 25%)",
+   "description": "Definition: share of on-hand value (closing packs x batch cost per pack) in lines whose days of cover exceed 2 x (safety stock + review cycle + manufacturing lead time). Percent, latest day. Target <= 25% (act > 40%).",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "pharma-pg"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 4,
+    "w": 6,
+    "h": 6
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "format": "time_series",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT snapshot_date::timestamp AS time, ROUND((100.0 * SUM(on_hand_value_usd) FILTER (WHERE stock_status = 'Overstock') / NULLIF(SUM(on_hand_value_usd), 0))::numeric, 1) AS pct FROM mart.agg_stock_position_daily WHERE $__timeFilter(snapshot_date) AND warehouse_name IN ($wh) AND disease_category IN ($disease) AND cold_chain_flag IN ($cold) GROUP BY 1 ORDER BY 1"
+    }
+   ],
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "area",
+    "textMode": "value",
+    "justifyMode": "auto",
+    "orientation": "auto",
+    "wideLayout": false
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "#73BF69",
+        "value": null
+       },
+       {
+        "color": "#FF9830",
+        "value": 25
+       },
+       {
+        "color": "#F2495C",
+        "value": 40
+       }
+      ]
+     },
+     "unit": "percent",
+     "decimals": 1
+    },
+    "overrides": []
+   }
+  },
+  {
+   "id": 7,
+   "type": "stat",
+   "title": "Network days of cover",
+   "description": "Definition: total packs on hand / total average daily packs shipped (28 days). Context only (no target): a high network cover together with stockouts means stock is in the wrong warehouse, not missing.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "pharma-pg"
+   },
+   "gridPos": {
+    "x": 18,
+    "y": 4,
+    "w": 6,
+    "h": 6
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "format": "time_series",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT snapshot_date::timestamp AS time, ROUND((SUM(on_hand) / NULLIF(SUM(adu), 0))::numeric, 0) AS days FROM mart.agg_stock_position_daily WHERE $__timeFilter(snapshot_date) AND warehouse_name IN ($wh) AND disease_category IN ($disease) AND cold_chain_flag IN ($cold) GROUP BY 1 ORDER BY 1"
+    }
+   ],
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "area",
+    "textMode": "value",
+    "justifyMode": "auto",
+    "orientation": "auto",
+    "wideLayout": false
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "#5794F2",
+        "value": null
+       }
+      ]
+     },
+     "unit": "suffix: days",
+     "decimals": 0
+    },
+    "overrides": []
+   }
+  },
+  {
+   "id": 8,
+   "type": "row",
+   "title": "Where is the problem today, and is it getting better?",
+   "collapsed": false,
+   "panels": [],
+   "gridPos": {
+    "x": 0,
+    "y": 10,
+    "w": 24,
+    "h": 1
+   }
+  },
+  {
+   "id": 9,
+   "type": "barchart",
+   "title": "Stock status by warehouse (latest day, lines; most urgent first)",
+   "description": "Each bar = the medicine lines of one warehouse on the latest day, split by status (legend in words). Sorted by stocked-out + below-safety-stock lines. Bars start at zero.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "pharma-pg"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 11,
+    "w": 12,
+    "h": 9
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT warehouse_name AS warehouse, COUNT(*) FILTER (WHERE stock_status = 'Stocked out') AS \"Stocked out\", COUNT(*) FILTER (WHERE stock_status = 'At risk') AS \"Below safety stock\", COUNT(*) FILTER (WHERE stock_status = 'Healthy') AS \"Healthy\", COUNT(*) FILTER (WHERE stock_status = 'Overstock') AS \"Overstock\" FROM mart.agg_stock_position_daily WHERE snapshot_date = (SELECT MAX(snapshot_date) FROM mart.agg_stock_position_daily WHERE $__timeFilter(snapshot_date)) AND warehouse_name IN ($wh) AND disease_category IN ($disease) AND cold_chain_flag IN ($cold) GROUP BY 1 ORDER BY COUNT(*) FILTER (WHERE stock_status IN ('Stocked out', 'At risk')) DESC, 1"
+    }
+   ],
+   "options": {
+    "orientation": "horizontal",
+    "xField": "warehouse",
+    "xTickLabelRotation": 0,
+    "showValue": "auto",
+    "stacking": "normal",
+    "groupWidth": 0.7,
+    "barWidth": 0.9,
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "showLegend": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "none"
+    }
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "palette-classic"
+     },
+     "custom": {
+      "fillOpacity": 85,
+      "gradientMode": "none",
+      "lineWidth": 0
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Stocked out"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#F2495C"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Below safety stock"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#FF9830"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Healthy"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#9fa7b3"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Overstock"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#B877D9"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": 10,
+   "type": "timeseries",
+   "title": "Lines stocked out, below safety stock and overstocked per day",
+   "description": "Trend of the three problem states. New refreshes appear at the right edge.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "pharma-pg"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 11,
+    "w": 12,
+    "h": 9
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "format": "time_series",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT snapshot_date::timestamp AS time, CASE stock_status WHEN 'At risk' THEN 'Below safety stock' ELSE stock_status END AS metric, COUNT(*) AS lines FROM mart.agg_stock_position_daily WHERE $__timeFilter(snapshot_date) AND warehouse_name IN ($wh) AND disease_category IN ($disease) AND cold_chain_flag IN ($cold) AND stock_status IN ('Stocked out', 'At risk', 'Overstock') GROUP BY 1, 2 ORDER BY 1"
+    }
+   ],
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "showLegend": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "palette-classic"
+     },
+     "custom": {
+      "drawStyle": "line",
+      "lineWidth": 2,
+      "fillOpacity": 0,
+      "gradientMode": "none",
+      "lineInterpolation": "smooth",
+      "showPoints": "auto",
+      "spanNulls": true,
+      "stacking": {
+       "mode": "none",
+       "group": "A"
+      }
+     },
+     "unit": "short"
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Stocked out"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#F2495C"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Below safety stock"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#FF9830"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Overstock"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#B877D9"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": 11,
+   "type": "row",
+   "title": "What should we do first?",
+   "collapsed": false,
+   "panels": [],
+   "gridPos": {
+    "x": 0,
+    "y": 20,
+    "w": 24,
+    "h": 1
+   }
+  },
+  {
+   "id": 12,
+   "type": "table",
+   "title": "Act first: replenish or transfer (latest day)",
+   "description": "need_packs = avg daily demand x (safety stock + review cycle + lead time) - on hand. If another warehouse holds an overstock of the same medicine larger than the need, the action is Transfer (cheaper and faster than a new batch).",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "pharma-pg"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 21,
+    "w": 15,
+    "h": 10
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "WITH cur AS (SELECT * FROM mart.agg_stock_position_daily WHERE snapshot_date = (SELECT MAX(snapshot_date) FROM mart.agg_stock_position_daily WHERE $__timeFilter(snapshot_date))), src AS (SELECT medicine_id, warehouse_name, ROUND(on_hand - adu * (max_cover_days / 2.0)) AS surplus, ROW_NUMBER() OVER (PARTITION BY medicine_id ORDER BY on_hand - adu * (max_cover_days / 2.0) DESC) AS rk FROM cur WHERE stock_status = 'Overstock') SELECT c.warehouse_name AS warehouse, c.generic_name AS medicine, c.on_hand, c.days_of_cover AS cover_days, c.safety_stock_days AS safety_days, c.suggested_reorder_qty AS need_packs, CASE WHEN s.surplus >= c.suggested_reorder_qty THEN 'Transfer' ELSE 'Reorder' END AS action, COALESCE(s.warehouse_name, '-') AS transfer_from, COALESCE(s.surplus, 0) AS surplus_there, CASE c.stock_status WHEN 'Stocked out' THEN '\u2716 Stocked out' ELSE '\u25b2 Below safety stock' END AS status FROM cur c LEFT JOIN src s ON s.medicine_id = c.medicine_id AND s.rk = 1 AND s.warehouse_name <> c.warehouse_name WHERE c.stock_status IN ('Stocked out', 'At risk') AND c.warehouse_name IN ($wh) AND c.disease_category IN ($disease) AND c.cold_chain_flag IN ($cold) ORDER BY CASE c.stock_status WHEN 'Stocked out' THEN 0 ELSE 1 END, c.days_of_cover NULLS FIRST, c.suggested_reorder_qty DESC LIMIT 15"
+    }
+   ],
+   "options": {
+    "showHeader": true,
+    "cellHeight": "sm"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "align": "auto",
+      "cellOptions": {
+       "type": "auto"
+      },
+      "minWidth": 60
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "status"
+      },
+      "properties": [
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "color-text"
+        }
+       },
+       {
+        "id": "mappings",
+        "value": [
+         {
+          "type": "value",
+          "options": {
+           "\u2714 On target": {
+            "color": "#73BF69",
+            "text": "\u2714 On target"
+           },
+           "\u25b2 Watch": {
+            "color": "#FF9830",
+            "text": "\u25b2 Watch"
+           },
+           "\u2716 Act": {
+            "color": "#F2495C",
+            "text": "\u2716 Act"
+           },
+           "No target": {
+            "color": "#9fa7b3",
+            "text": "No target"
+           },
+           "Review": {
+            "color": "#FF9830",
+            "text": "Review"
+           },
+           "Review (cold chain)": {
+            "color": "#F2495C",
+            "text": "Review (cold chain)"
+           },
+           "Unknown flag": {
+            "color": "#B877D9",
+            "text": "Unknown flag"
+           },
+           "\u2716 Stocked out": {
+            "color": "#F2495C",
+            "text": "\u2716 Stocked out"
+           },
+           "\u25b2 Below safety stock": {
+            "color": "#FF9830",
+            "text": "\u25b2 Below safety stock"
+           },
+           "\u2714 Sells in time": {
+            "color": "#73BF69",
+            "text": "\u2714 Sells in time"
+           },
+           "\u25b2 Transfer or promote": {
+            "color": "#FF9830",
+            "text": "\u25b2 Transfer or promote"
+           },
+           "\u2716 Write-off risk": {
+            "color": "#F2495C",
+            "text": "\u2716 Write-off risk"
+           },
+           "Transfer": {
+            "color": "#5794F2",
+            "text": "Transfer"
+           },
+           "Reorder": {
+            "color": "#B877D9",
+            "text": "Reorder"
+           }
+          }
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": 13,
+   "type": "table",
+   "title": "Scorecard: latest day vs previous month-end and target",
+   "description": "Latest month in the selected period vs the month before, and the proposed target.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "pharma-pg"
+   },
+   "gridPos": {
+    "x": 15,
+    "y": 21,
+    "w": 9,
+    "h": 10
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "WITH m AS (SELECT snapshot_date AS month_start, COUNT(*) FILTER (WHERE stock_status = 'Stocked out') AS so, COUNT(*) FILTER (WHERE stock_status = 'At risk') AS ar, COUNT(*) FILTER (WHERE stock_status = 'Overstock') AS ov, 100.0 * SUM(on_hand_value_usd) FILTER (WHERE stock_status = 'Overstock') / NULLIF(SUM(on_hand_value_usd), 0) AS ovp, SUM(on_hand) / NULLIF(SUM(adu), 0) AS cover, SUM(on_hand_value_usd) / 1000.0 AS val, SUM(suggested_reorder_qty) AS need FROM mart.agg_stock_position_daily WHERE warehouse_name IN ($wh) AND disease_category IN ($disease) AND cold_chain_flag IN ($cold) AND snapshot_date IN (SELECT MAX(snapshot_date) FROM mart.agg_stock_position_daily WHERE $__timeFilter(snapshot_date) GROUP BY date_trunc('month', snapshot_date)) GROUP BY snapshot_date), r AS (SELECT *, ROW_NUMBER() OVER (ORDER BY month_start DESC) AS rn FROM m) SELECT 'Stocked-out lines' AS kpi, ROUND((MAX(so) FILTER (WHERE rn = 1))::numeric, 0) AS latest, ROUND((MAX(so) FILTER (WHERE rn = 2))::numeric, 0) AS prior, '0' AS target, CASE WHEN MAX(so) FILTER (WHERE rn = 1) <= 0 THEN '\u2714 On target' WHEN MAX(so) FILTER (WHERE rn = 1) <= 9 THEN '\u25b2 Watch' ELSE '\u2716 Act' END AS status FROM r UNION ALL SELECT 'Lines below safety stock' AS kpi, ROUND((MAX(ar) FILTER (WHERE rn = 1))::numeric, 0) AS latest, ROUND((MAX(ar) FILTER (WHERE rn = 2))::numeric, 0) AS prior, '<= 10' AS target, CASE WHEN MAX(ar) FILTER (WHERE rn = 1) <= 10 THEN '\u2714 On target' WHEN MAX(ar) FILTER (WHERE rn = 1) <= 24 THEN '\u25b2 Watch' ELSE '\u2716 Act' END AS status FROM r UNION ALL SELECT 'Overstocked lines' AS kpi, ROUND((MAX(ov) FILTER (WHERE rn = 1))::numeric, 0) AS latest, ROUND((MAX(ov) FILTER (WHERE rn = 2))::numeric, 0) AS prior, 'lower is better' AS target, 'No target' AS status FROM r UNION ALL SELECT 'Overstock share of value %' AS kpi, ROUND((MAX(ovp) FILTER (WHERE rn = 1))::numeric, 1) AS latest, ROUND((MAX(ovp) FILTER (WHERE rn = 2))::numeric, 1) AS prior, '<= 25' AS target, CASE WHEN MAX(ovp) FILTER (WHERE rn = 1) <= 25 THEN '\u2714 On target' WHEN MAX(ovp) FILTER (WHERE rn = 1) <= 40 THEN '\u25b2 Watch' ELSE '\u2716 Act' END AS status FROM r UNION ALL SELECT 'Network days of cover' AS kpi, ROUND((MAX(cover) FILTER (WHERE rn = 1))::numeric, 0) AS latest, ROUND((MAX(cover) FILTER (WHERE rn = 2))::numeric, 0) AS prior, 'context' AS target, 'No target' AS status FROM r UNION ALL SELECT 'On-hand value (USD thousand)' AS kpi, ROUND((MAX(val) FILTER (WHERE rn = 1))::numeric, 1) AS latest, ROUND((MAX(val) FILTER (WHERE rn = 2))::numeric, 1) AS prior, 'context' AS target, 'No target' AS status FROM r UNION ALL SELECT 'Packs needed to restore cover' AS kpi, ROUND((MAX(need) FILTER (WHERE rn = 1))::numeric, 0) AS latest, ROUND((MAX(need) FILTER (WHERE rn = 2))::numeric, 0) AS prior, 'lower is better' AS target, 'No target' AS status FROM r"
+    }
+   ],
+   "options": {
+    "showHeader": true,
+    "cellHeight": "sm"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "align": "auto",
+      "cellOptions": {
+       "type": "auto"
+      },
+      "minWidth": 60
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "status"
+      },
+      "properties": [
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "color-text"
+        }
+       },
+       {
+        "id": "mappings",
+        "value": [
+         {
+          "type": "value",
+          "options": {
+           "\u2714 On target": {
+            "color": "#73BF69",
+            "text": "\u2714 On target"
+           },
+           "\u25b2 Watch": {
+            "color": "#FF9830",
+            "text": "\u25b2 Watch"
+           },
+           "\u2716 Act": {
+            "color": "#F2495C",
+            "text": "\u2716 Act"
+           },
+           "No target": {
+            "color": "#9fa7b3",
+            "text": "No target"
+           },
+           "Review": {
+            "color": "#FF9830",
+            "text": "Review"
+           },
+           "Review (cold chain)": {
+            "color": "#F2495C",
+            "text": "Review (cold chain)"
+           },
+           "Unknown flag": {
+            "color": "#B877D9",
+            "text": "Unknown flag"
+           },
+           "\u2716 Stocked out": {
+            "color": "#F2495C",
+            "text": "\u2716 Stocked out"
+           },
+           "\u25b2 Below safety stock": {
+            "color": "#FF9830",
+            "text": "\u25b2 Below safety stock"
+           },
+           "\u2714 Sells in time": {
+            "color": "#73BF69",
+            "text": "\u2714 Sells in time"
+           },
+           "\u25b2 Transfer or promote": {
+            "color": "#FF9830",
+            "text": "\u25b2 Transfer or promote"
+           },
+           "\u2716 Write-off risk": {
+            "color": "#F2495C",
+            "text": "\u2716 Write-off risk"
+           },
+           "Transfer": {
+            "color": "#5794F2",
+            "text": "Transfer"
+           },
+           "Reorder": {
+            "color": "#B877D9",
+            "text": "Reorder"
+           }
+          }
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": 18,
+   "type": "row",
+   "title": "Detail (one click away): capacity, replenishment supply and the full stock list",
+   "collapsed": true,
+   "panels": [
+    {
+     "id": 14,
+     "type": "barchart",
+     "title": "Warehouse capacity used (latest day, % of total capacity)",
+     "description": "On-hand packs / warehouse total capacity (dim_warehouse). The New England Cold Chain Hub is the smallest site.",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "gridPos": {
+      "x": 0,
+      "y": 32,
+      "w": 12,
+      "h": 8
+     },
+     "targets": [
+      {
+       "refId": "A",
+       "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pharma-pg"
+       },
+       "format": "table",
+       "rawQuery": true,
+       "editorMode": "code",
+       "rawSql": "SELECT s.warehouse_name AS warehouse, ROUND((100.0 * SUM(s.on_hand) / MAX(w.total_capacity_packs))::numeric, 1) AS used_pct FROM mart.agg_stock_position_daily s JOIN mart.dim_warehouse w ON w.warehouse_id = s.warehouse_id WHERE snapshot_date = (SELECT MAX(snapshot_date) FROM mart.agg_stock_position_daily WHERE $__timeFilter(snapshot_date)) AND s.warehouse_name IN ($wh) AND disease_category IN ($disease) AND cold_chain_flag IN ($cold) GROUP BY 1 ORDER BY 2 DESC"
+      }
+     ],
+     "options": {
+      "orientation": "horizontal",
+      "xField": "warehouse",
+      "xTickLabelRotation": 0,
+      "showValue": "auto",
+      "stacking": "none",
+      "groupWidth": 0.7,
+      "barWidth": 0.9,
+      "legend": {
+       "displayMode": "list",
+       "placement": "bottom",
+       "showLegend": true
+      },
+      "tooltip": {
+       "mode": "multi",
+       "sort": "none"
+      }
+     },
+     "fieldConfig": {
+      "defaults": {
+       "color": {
+        "mode": "palette-classic"
+       },
+       "custom": {
+        "fillOpacity": 85,
+        "gradientMode": "none",
+        "lineWidth": 0
+       },
+       "unit": "percent"
+      },
+      "overrides": [
+       {
+        "matcher": {
+         "id": "byName",
+         "options": "used_pct"
+        },
+        "properties": [
+         {
+          "id": "color",
+          "value": {
+           "mode": "fixed",
+           "fixedColor": "#8AA4C8"
+          }
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "id": 15,
+     "type": "timeseries",
+     "title": "Replenishment supply per month: packs released by plants vs received by warehouses",
+     "description": "From fact_manufacturing_batch and fact_inbound_delivery: is supply keeping up with what warehouses ship?",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "gridPos": {
+      "x": 12,
+      "y": 32,
+      "w": 12,
+      "h": 8
+     },
+     "targets": [
+      {
+       "refId": "A",
+       "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pharma-pg"
+       },
+       "format": "time_series",
+       "rawQuery": true,
+       "editorMode": "code",
+       "rawSql": "SELECT date_trunc('month', to_date(release_date_key::text, 'YYYYMMDD'))::timestamp AS time, 'released by plants' AS metric, SUM(released_qty) AS packs FROM mart.fact_manufacturing_batch WHERE release_date_key > 0 AND $__timeFilter(to_date(release_date_key::text, 'YYYYMMDD')) GROUP BY 1, 2 UNION ALL SELECT date_trunc('month', to_date(actual_delivery_date_key::text, 'YYYYMMDD'))::timestamp, 'received by warehouses', SUM(received_qty) FROM mart.fact_inbound_delivery WHERE actual_delivery_date_key > 0 AND $__timeFilter(to_date(actual_delivery_date_key::text, 'YYYYMMDD')) GROUP BY 1, 2 ORDER BY 1"
+      }
+     ],
+     "options": {
+      "legend": {
+       "displayMode": "list",
+       "placement": "bottom",
+       "showLegend": true
+      },
+      "tooltip": {
+       "mode": "multi",
+       "sort": "desc"
+      }
+     },
+     "fieldConfig": {
+      "defaults": {
+       "color": {
+        "mode": "palette-classic"
+       },
+       "custom": {
+        "drawStyle": "bars",
+        "lineWidth": 2,
+        "fillOpacity": 85,
+        "gradientMode": "none",
+        "lineInterpolation": "linear",
+        "showPoints": "auto",
+        "spanNulls": true,
+        "stacking": {
+         "mode": "none",
+         "group": "A"
+        }
+       },
+       "unit": "short"
+      },
+      "overrides": [
+       {
+        "matcher": {
+         "id": "byName",
+         "options": "released by plants"
+        },
+        "properties": [
+         {
+          "id": "color",
+          "value": {
+           "mode": "fixed",
+           "fixedColor": "#5794F2"
+          }
+         }
+        ]
+       },
+       {
+        "matcher": {
+         "id": "byName",
+         "options": "received by warehouses"
+        },
+        "properties": [
+         {
+          "id": "color",
+          "value": {
+           "mode": "fixed",
+           "fixedColor": "#9fa7b3"
+          }
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "id": 16,
+     "type": "table",
+     "title": "Inbound deliveries by carrier (selected period)",
+     "description": "OTIF target >= 95% (proposed). Late inbound deliveries are a cause of stockouts.",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "gridPos": {
+      "x": 0,
+      "y": 40,
+      "w": 12,
+      "h": 8
+     },
+     "targets": [
+      {
+       "refId": "A",
+       "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pharma-pg"
+       },
+       "format": "table",
+       "rawQuery": true,
+       "editorMode": "code",
+       "rawSql": "SELECT c.carrier_name AS carrier, COUNT(*) AS lines, SUM(f.received_qty) AS packs, ROUND((100.0 * AVG(f.otif))::numeric, 1) AS otif_pct, ROUND(AVG(f.transit_hours)::numeric, 0) AS transit_h, ROUND((SUM(f.freight_cost_usd) / NULLIF(SUM(f.shipped_qty), 0))::numeric, 3) AS freight_usd_per_pack, CASE WHEN AVG(f.otif) >= 0.95 THEN '\u2714 On target' WHEN AVG(f.otif) >= 0.85 THEN '\u25b2 Watch' ELSE '\u2716 Act' END AS status FROM mart.fact_inbound_delivery f JOIN mart.dim_carrier c ON c.carrier_key = f.carrier_key WHERE $__timeFilter(to_date(f.actual_delivery_date_key::text, 'YYYYMMDD')) GROUP BY 1 ORDER BY otif_pct"
+      }
+     ],
+     "options": {
+      "showHeader": true,
+      "cellHeight": "sm"
+     },
+     "fieldConfig": {
+      "defaults": {
+       "custom": {
+        "align": "auto",
+        "cellOptions": {
+         "type": "auto"
+        },
+        "minWidth": 60
+       }
+      },
+      "overrides": [
+       {
+        "matcher": {
+         "id": "byName",
+         "options": "status"
+        },
+        "properties": [
+         {
+          "id": "custom.cellOptions",
+          "value": {
+           "type": "color-text"
+          }
+         },
+         {
+          "id": "mappings",
+          "value": [
+           {
+            "type": "value",
+            "options": {
+             "\u2714 On target": {
+              "color": "#73BF69",
+              "text": "\u2714 On target"
+             },
+             "\u25b2 Watch": {
+              "color": "#FF9830",
+              "text": "\u25b2 Watch"
+             },
+             "\u2716 Act": {
+              "color": "#F2495C",
+              "text": "\u2716 Act"
+             },
+             "No target": {
+              "color": "#9fa7b3",
+              "text": "No target"
+             },
+             "Review": {
+              "color": "#FF9830",
+              "text": "Review"
+             },
+             "Review (cold chain)": {
+              "color": "#F2495C",
+              "text": "Review (cold chain)"
+             },
+             "Unknown flag": {
+              "color": "#B877D9",
+              "text": "Unknown flag"
+             },
+             "\u2716 Stocked out": {
+              "color": "#F2495C",
+              "text": "\u2716 Stocked out"
+             },
+             "\u25b2 Below safety stock": {
+              "color": "#FF9830",
+              "text": "\u25b2 Below safety stock"
+             },
+             "\u2714 Sells in time": {
+              "color": "#73BF69",
+              "text": "\u2714 Sells in time"
+             },
+             "\u25b2 Transfer or promote": {
+              "color": "#FF9830",
+              "text": "\u25b2 Transfer or promote"
+             },
+             "\u2716 Write-off risk": {
+              "color": "#F2495C",
+              "text": "\u2716 Write-off risk"
+             },
+             "Transfer": {
+              "color": "#5794F2",
+              "text": "Transfer"
+             },
+             "Reorder": {
+              "color": "#B877D9",
+              "text": "Reorder"
+             }
+            }
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "id": 17,
+     "type": "table",
+     "title": "Full stock position (latest day, every active line)",
+     "description": "",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "gridPos": {
+      "x": 12,
+      "y": 40,
+      "w": 12,
+      "h": 8
+     },
+     "targets": [
+      {
+       "refId": "A",
+       "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pharma-pg"
+       },
+       "format": "table",
+       "rawQuery": true,
+       "editorMode": "code",
+       "rawSql": "SELECT warehouse_name AS warehouse, generic_name AS medicine, disease_category AS disease, cold_chain_flag AS cold, on_hand, adu AS demand_per_day, days_of_cover AS cover_days, safety_stock_days AS safety_days, max_cover_days, stock_status AS status FROM mart.agg_stock_position_daily WHERE snapshot_date = (SELECT MAX(snapshot_date) FROM mart.agg_stock_position_daily WHERE $__timeFilter(snapshot_date)) AND warehouse_name IN ($wh) AND disease_category IN ($disease) AND cold_chain_flag IN ($cold) ORDER BY CASE stock_status WHEN 'Stocked out' THEN 1 WHEN 'At risk' THEN 2 WHEN 'Healthy' THEN 3 WHEN 'Overstock' THEN 4 ELSE 5 END, days_of_cover"
+      }
+     ],
+     "options": {
+      "showHeader": true,
+      "cellHeight": "sm"
+     },
+     "fieldConfig": {
+      "defaults": {
+       "custom": {
+        "align": "auto",
+        "cellOptions": {
+         "type": "auto"
+        },
+        "minWidth": 60
+       }
+      },
+      "overrides": []
+     }
+    }
+   ],
+   "gridPos": {
+    "x": 0,
+    "y": 31,
+    "w": 24,
+    "h": 1
+   }
+  }
+ ],
+ "templating": {
+  "list": [
+   {
+    "name": "wh",
+    "label": "Warehouse",
+    "type": "query",
+    "datasource": {
+     "type": "grafana-postgresql-datasource",
+     "uid": "pharma-pg"
+    },
+    "refresh": 1,
+    "sort": 1,
+    "query": "SELECT DISTINCT warehouse_name FROM mart.agg_stock_position_daily ORDER BY 1",
+    "definition": "SELECT DISTINCT warehouse_name FROM mart.agg_stock_position_daily ORDER BY 1",
+    "includeAll": true,
+    "multi": true,
+    "current": {
+     "selected": true,
+     "text": [
+      "All"
+     ],
+     "value": [
+      "$__all"
+     ]
+    },
+    "options": []
+   },
+   {
+    "name": "disease",
+    "label": "Disease category",
+    "type": "query",
+    "datasource": {
+     "type": "grafana-postgresql-datasource",
+     "uid": "pharma-pg"
+    },
+    "refresh": 1,
+    "sort": 1,
+    "query": "SELECT DISTINCT disease_category FROM mart.agg_stock_position_daily ORDER BY 1",
+    "definition": "SELECT DISTINCT disease_category FROM mart.agg_stock_position_daily ORDER BY 1",
+    "includeAll": true,
+    "multi": true,
+    "current": {
+     "selected": true,
+     "text": [
+      "All"
+     ],
+     "value": [
+      "$__all"
+     ]
+    },
+    "options": []
+   },
+   {
+    "name": "cold",
+    "label": "Cold-chain medicine",
+    "type": "custom",
+    "query": "Y,N",
+    "includeAll": true,
+    "multi": true,
+    "current": {
+     "selected": true,
+     "text": [
+      "All"
+     ],
+     "value": [
+      "$__all"
+     ]
+    },
+    "options": [
+     {
+      "text": "Y",
+      "value": "Y",
+      "selected": false
+     },
+     {
+      "text": "N",
+      "value": "N",
+      "selected": false
+     }
+    ]
+   }
+  ]
+ },
+ "annotations": {
+  "list": []
+ },
+ "links": []
+}

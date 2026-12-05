@@ -68,10 +68,14 @@ def _log(records):
 def run(run_id, mode="dashboard_refresh", repeats=1):
     variants = ["optimized"] if mode == "dashboard_refresh" else ["raw", "optimized", "partitioned"]
     con = connect(read_only=True)
+    tables = {r[0] for r in con.execute("SELECT table_name FROM information_schema.tables").fetchall()}
     records = []
     for name, vmap in discover().items():
         for variant in variants:
             if variant not in vmap:
+                continue
+            req = [l.split(":", 1)[1].strip() for l in vmap[variant].splitlines() if l.startswith("-- requires:")]
+            if any(t not in tables for t in req):      # e.g. IER queries before the IER mart exists
                 continue
             for _ in range(repeats):
                 ms, rows, status, err = _timed(con, vmap[variant])

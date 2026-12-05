@@ -32,3 +32,25 @@
 23. DuckDB is already fast on 500k rows: raw-vs-summary-table gains are large for the big scans (3-7x) but negligible for the tiny hospital queries; Parquet partitioning shows no gain at this size. We report the measured numbers as they are. DuckDB is columnar, so we rely on summary tables, insert ordering (zone maps) and partitioning rather than B-tree indexes.
 24. DuckDB allows one writer, so transform tasks run sequentially and marts are published to Postgres schema `mart` for BI tools.
 25. **Streaming ingestion** is simulated with one micro-batch per second (default 40 events/s, 60 s window). Events follow the schema of source file 07 (IoT) and are written to `stg.iot`. Each event carries a creation timestamp 0.05-2.5 s in the past (simulated gateway delay); latency = DB-insert time - event time. About 1.5% of events are deliberately malformed (null key, null device, unparseable timestamp) to exercise the malformed-record counter. Throughput = events ingested / length of the tick window. In Phase 3 the same mechanism will replay the real IoT file.
+
+## Phase 2 - Inventory, Expiry & Replenishment (IER) mart (Milestone 3)
+
+**Data and generator**
+26. IER sources are files 02 (manufacturing), 03 (plant -> warehouse deliveries) and 04 (daily warehouse lot snapshots). Their history ends 2025-12-31, so IER refresh 1 = January 2026 and refresh 2 = February 2026 (DAG `p2_generate_ier`, independent of the Phase 1 refresh numbers).
+27. Batches per month = average releases of the last 12 months (about 16); each new batch copies a recent real batch (dates shifted, quantities +-5%, costs scaled). Every batch is shipped in full (true for 100% of the history), split over warehouses like its template; one shipment per destination; damage/short ratios and on-time flags come from the template (history OTIF 89%).
+28. Warehouse snapshots are simulated day by day: demand per warehouse x medicine = mean daily packs shipped in the last 120 days x lognormal noise; picking follows FEFO; FEFO is broken at each warehouse's historical rate (about 3.6% of pick days); 2 days quarantine on arrival; status Near expiry at <= 180 days (the rule found in the data); a lot is written off as Expired on its expiry date and leaves the snapshot when Depleted. The 35 history deliveries of Jan 2026 that had no lot yet become lots in refresh 1.
+29. Fixed seed per refresh: the same refresh always produces the same rows, so the numbers in the report can be reproduced.
+
+**Dimensional model**
+30. Conformed dimensions: `dim_date` and `dim_medicine` (SCD2) are shared with Phase 1 -> together the facts form a fact constellation. Inventory rows link to the medicine version valid on the snapshot date; on an SCD2 boundary day the newer version wins.
+31. `fact_inventory_snapshot` is a periodic snapshot (grain: warehouse lot x day). Stock quantities are semi-additive: they add across lots/warehouses/medicines but never across days (we use the latest day or month-end). Flows (received, shipped, expired, damaged) are fully additive.
+32. `fact_manufacturing_batch` is an accumulating snapshot (one row per batch with its milestone dates); `fact_inbound_delivery` is a transaction fact (one row per shipment line).
+33. Stock value = closing packs x the batch's own cost per released pack (`dim_batch`); fallback = medicine standard unit cost. "Financial value at risk" is valued at cost, not at selling price.
+34. `dim_warehouse`, `dim_batch`, `dim_plant`, `dim_carrier`, `dim_storage_zone` are SCD Type 1; `dim_inventory_status` is a junk dimension of the six status/flag columns. City/state of a warehouse comes from the delivery file (file 04 has none).
+35. Partitioning: the snapshot fact is partitioned by SnapshotDate - monthly RANGE partitions in Postgres (`mart.fact_inventory_snapshot_YYYY_MM`) and year=/month= Parquet folders in DuckDB's export.
+
+**Business rules / targets (proposed; the brief gives none)**
+36. Average daily demand (ADU) = mean packs shipped per day over the trailing 28 days (days without stock count as 0). Days of cover = packs on hand / ADU.
+37. Stocked out = 0 packs on hand while ADU > 0. At risk = days of cover < the medicine's safety-stock days. Overstock = days of cover > 2 x (safety stock + review cycle + manufacturing lead time), i.e. more than two replenishment cycles. Suggested reorder = ADU x (safety stock + review cycle + lead time) - on hand. Transfer is suggested when another warehouse's overstock of the same medicine is larger than the need.
+38. Expiry buckets 0-30 / 31-60 / 61-90 / 91-180 / >180 days; "below minimum remaining shelf life" uses `MinimumRemainingShelfLifeDays` of file 01.
+39. FEFO compliance % = pick days (lot-days with packs shipped) flagged FEFOComplianceFlag = Y / all pick days. Targets: FEFO >= 98%, picking accuracy >= 99%, stocked-out lines 0, lines below safety stock <= 10, overstock <= 25% of stock value, value at risk 0-90 days < $5,000, inbound OTIF >= 95%.

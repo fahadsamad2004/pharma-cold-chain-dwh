@@ -1,0 +1,1032 @@
+{
+ "uid": "ier-fefo",
+ "title": "IER 3 - FEFO Compliance Score per Warehouse",
+ "description": "Phase 2 IER BI 3: FEFO (First-Expired, First-Out) compliance score per warehouse.",
+ "tags": [
+  "pharma-ier"
+ ],
+ "timezone": "browser",
+ "schemaVersion": 39,
+ "version": 4,
+ "refresh": "1m",
+ "time": {
+  "from": "2025-03-01T00:00:00.000Z",
+  "to": "2026-03-01T00:00:00.000Z"
+ },
+ "style": "dark",
+ "editable": true,
+ "graphTooltip": 1,
+ "panels": [
+  {
+   "id": 1,
+   "type": "text",
+   "title": "",
+   "gridPos": {
+    "x": 0,
+    "y": 0,
+    "w": 16,
+    "h": 4
+   },
+   "options": {
+    "mode": "markdown",
+    "content": "### Do warehouses pick the lot that expires first (FEFO), and which site needs attention?\n**Decision:** which warehouse's picking process to audit or retrain this month.  \n**For:** warehouse operations manager and quality assurance (operational dashboard: compare, act)."
+   },
+   "transparent": true,
+   "description": "Filters apply to every panel. KPI tiles show the latest month of the selected period. The latest month can be partial while a refresh is running. Targets are proposed course assumptions (see the scorecard)."
+  },
+  {
+   "id": 2,
+   "type": "stat",
+   "title": "Data through",
+   "description": "Latest warehouse snapshot day in the published IER mart.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "pharma-pg"
+   },
+   "gridPos": {
+    "x": 16,
+    "y": 0,
+    "w": 4,
+    "h": 4
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT to_char(MAX(snapshot_date), 'DD Mon YYYY') AS \"data through\" FROM mart.agg_stock_position_daily"
+    }
+   ],
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "/.*/",
+     "values": false
+    },
+    "colorMode": "none",
+    "graphMode": "none",
+    "textMode": "value",
+    "justifyMode": "center",
+    "orientation": "auto",
+    "wideLayout": false
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "fixed",
+      "fixedColor": "#9fa7b3"
+     }
+    },
+    "overrides": []
+   }
+  },
+  {
+   "id": 3,
+   "type": "stat",
+   "title": "Pipeline last run",
+   "description": "Start of the latest p2_ier_transform run (ops.etl_step_log, server time). The mart is published at the end of that run.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "pharma-pg"
+   },
+   "gridPos": {
+    "x": 20,
+    "y": 0,
+    "w": 4,
+    "h": 4
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT to_char(MAX(started_at), 'DD Mon HH24:MI') AS \"last run\" FROM ops.etl_step_log WHERE dag_id = 'p2_ier_transform'"
+    }
+   ],
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "/.*/",
+     "values": false
+    },
+    "colorMode": "none",
+    "graphMode": "none",
+    "textMode": "value",
+    "justifyMode": "center",
+    "orientation": "auto",
+    "wideLayout": false
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "fixed",
+      "fixedColor": "#9fa7b3"
+     }
+    },
+    "overrides": []
+   }
+  },
+  {
+   "id": 4,
+   "type": "stat",
+   "title": "FEFO compliance (goal >= 98%)",
+   "description": "Definition: picks (lot-days with packs shipped) where the earliest-expiring available lot was used, / all picks x 100. Percent, warehouse x month; tile = latest month (month to date). Target >= 98 (watch 95-98, act < 95; proposed - GDP expects FEFO by default). Owner: warehouse operations.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "pharma-pg"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 4,
+    "w": 6,
+    "h": 6
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "format": "time_series",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT month_start::timestamp AS time, ROUND((100.0 * SUM(picking_lot_days - non_fefo_lot_days) / NULLIF(SUM(picking_lot_days), 0))::numeric, 2) AS \"FEFO %\" FROM mart.agg_fefo_warehouse_month WHERE $__timeFilter(month_start) AND warehouse_name IN ($wh) GROUP BY 1 ORDER BY 1"
+    }
+   ],
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "area",
+    "textMode": "value",
+    "justifyMode": "auto",
+    "orientation": "auto",
+    "wideLayout": false
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "#F2495C",
+        "value": null
+       },
+       {
+        "color": "#FF9830",
+        "value": 95
+       },
+       {
+        "color": "#73BF69",
+        "value": 98
+       }
+      ]
+     },
+     "unit": "percent",
+     "decimals": 2
+    },
+    "overrides": []
+   }
+  },
+  {
+   "id": 5,
+   "type": "stat",
+   "title": "Non-FEFO picks this month (lower = better)",
+   "description": "Definition: number of lot-days on which a later-expiring lot was picked before an earlier one. Count per month.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "pharma-pg"
+   },
+   "gridPos": {
+    "x": 6,
+    "y": 4,
+    "w": 6,
+    "h": 6
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "format": "time_series",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT month_start::timestamp AS time, SUM(non_fefo_lot_days) AS picks FROM mart.agg_fefo_warehouse_month WHERE $__timeFilter(month_start) AND warehouse_name IN ($wh) GROUP BY 1 ORDER BY 1"
+    }
+   ],
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "area",
+    "textMode": "value",
+    "justifyMode": "auto",
+    "orientation": "auto",
+    "wideLayout": false
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "#5794F2",
+        "value": null
+       }
+      ]
+     },
+     "unit": "short"
+    },
+    "overrides": []
+   }
+  },
+  {
+   "id": 6,
+   "type": "stat",
+   "title": "Order picking accuracy (goal >= 99%)",
+   "description": "Definition: average OrderPickingAccuracyPct of the WMS on pick days, weighted by number of picks. Target >= 99 (act < 98).",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "pharma-pg"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 4,
+    "w": 6,
+    "h": 6
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "format": "time_series",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT month_start::timestamp AS time, ROUND(SUM(picking_accuracy_pct * picking_lot_days)::numeric / NULLIF(SUM(picking_lot_days), 0), 2) AS pct FROM mart.agg_fefo_warehouse_month WHERE $__timeFilter(month_start) AND warehouse_name IN ($wh) GROUP BY 1 ORDER BY 1"
+    }
+   ],
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "area",
+    "textMode": "value",
+    "justifyMode": "auto",
+    "orientation": "auto",
+    "wideLayout": false
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "#F2495C",
+        "value": null
+       },
+       {
+        "color": "#FF9830",
+        "value": 98
+       },
+       {
+        "color": "#73BF69",
+        "value": 99
+       }
+      ]
+     },
+     "unit": "percent",
+     "decimals": 2
+    },
+    "overrides": []
+   }
+  },
+  {
+   "id": 7,
+   "type": "stat",
+   "title": "Expired packs this month (goal 0)",
+   "description": "Definition: packs written off as expired in the month. The cost of FEFO breaks: an old lot left behind expires.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "pharma-pg"
+   },
+   "gridPos": {
+    "x": 18,
+    "y": 4,
+    "w": 6,
+    "h": 6
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "format": "time_series",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT month_start::timestamp AS time, SUM(expired_packs) AS packs FROM mart.agg_fefo_warehouse_month WHERE $__timeFilter(month_start) AND warehouse_name IN ($wh) GROUP BY 1 ORDER BY 1"
+    }
+   ],
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "area",
+    "textMode": "value",
+    "justifyMode": "auto",
+    "orientation": "auto",
+    "wideLayout": false
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "#73BF69",
+        "value": null
+       },
+       {
+        "color": "#FF9830",
+        "value": 1
+       },
+       {
+        "color": "#F2495C",
+        "value": 1000
+       }
+      ]
+     },
+     "unit": "short"
+    },
+    "overrides": []
+   }
+  },
+  {
+   "id": 8,
+   "type": "row",
+   "title": "Which warehouse breaks FEFO most, and is it improving?",
+   "collapsed": false,
+   "panels": [],
+   "gridPos": {
+    "x": 0,
+    "y": 10,
+    "w": 24,
+    "h": 1
+   }
+  },
+  {
+   "id": 9,
+   "type": "barchart",
+   "title": "Non-FEFO picks per 100 picks by warehouse (latest month, worst first)",
+   "description": "Shown as the error rate so the bars can start at zero and differences stay visible (compliance % = 100 - this). Goal <= 2.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "pharma-pg"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 11,
+    "w": 11,
+    "h": 9
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT warehouse_name AS warehouse, ROUND((100.0 * SUM(non_fefo_lot_days) / NULLIF(SUM(picking_lot_days), 0))::numeric, 2) AS \"non-FEFO per 100 picks\" FROM mart.agg_fefo_warehouse_month WHERE month_start = (SELECT MAX(month_start) FROM mart.agg_fefo_warehouse_month WHERE $__timeFilter(month_start)) AND warehouse_name IN ($wh) GROUP BY 1 ORDER BY 2 DESC"
+    }
+   ],
+   "options": {
+    "orientation": "horizontal",
+    "xField": "warehouse",
+    "xTickLabelRotation": 0,
+    "showValue": "auto",
+    "stacking": "none",
+    "groupWidth": 0.7,
+    "barWidth": 0.9,
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "showLegend": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "none"
+    }
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "palette-classic"
+     },
+     "custom": {
+      "fillOpacity": 85,
+      "gradientMode": "none",
+      "lineWidth": 0
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "non-FEFO per 100 picks"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#8AA4C8"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": 10,
+   "type": "timeseries",
+   "title": "FEFO compliance % per warehouse per month (goal line 98%)",
+   "description": "Lines may use a 90-100 axis (time comparison, not size). Anything under 98 misses the proposed target.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "pharma-pg"
+   },
+   "gridPos": {
+    "x": 11,
+    "y": 11,
+    "w": 13,
+    "h": 9
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "format": "time_series",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT month_start::timestamp AS time, warehouse_name AS metric, fefo_compliance_pct AS pct FROM mart.agg_fefo_warehouse_month WHERE $__timeFilter(month_start) AND warehouse_name IN ($wh) ORDER BY 1"
+    }
+   ],
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "showLegend": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "palette-classic"
+     },
+     "custom": {
+      "drawStyle": "line",
+      "lineWidth": 2,
+      "fillOpacity": 0,
+      "gradientMode": "none",
+      "lineInterpolation": "smooth",
+      "showPoints": "auto",
+      "spanNulls": true,
+      "stacking": {
+       "mode": "none",
+       "group": "A"
+      }
+     },
+     "unit": "percent",
+     "min": 90,
+     "max": 100
+    },
+    "overrides": []
+   }
+  },
+  {
+   "id": 11,
+   "type": "row",
+   "title": "Where exactly does FEFO break, and how does each site score?",
+   "collapsed": false,
+   "panels": [],
+   "gridPos": {
+    "x": 0,
+    "y": 20,
+    "w": 24,
+    "h": 1
+   }
+  },
+  {
+   "id": 12,
+   "type": "table",
+   "title": "Act first: warehouse x medicine with most non-FEFO picks (latest month)",
+   "description": "Act = FEFO was broken while a lot of that medicine was within 180 days of expiry (that lot is now likely to expire). Watch = the skipped lots still have long shelf life.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "pharma-pg"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 21,
+    "w": 14,
+    "h": 10
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "WITH x AS (SELECT w.warehouse_name, m.generic_name, m.cold_chain_flag, COUNT(*) FILTER (WHERE f.shipped_qty > 0) AS picks, COUNT(*) FILTER (WHERE f.shipped_qty > 0 AND s.fefo_compliance_flag = 'N') AS non_fefo, SUM(f.shipped_qty) FILTER (WHERE s.fefo_compliance_flag = 'N') AS packs_out_of_order, COUNT(DISTINCT f.warehouse_lot_id) AS lots_held, MIN(f.days_to_expiry) FILTER (WHERE f.closing_qty > 0) AS earliest_expiry_days FROM mart.fact_inventory_snapshot f JOIN mart.dim_warehouse w ON w.warehouse_key = f.warehouse_key JOIN mart.dim_medicine m ON m.medicine_key = f.medicine_key JOIN mart.dim_inventory_status s ON s.inv_status_key = f.inv_status_key WHERE f.snapshot_date >= (SELECT MAX(month_start) FROM mart.agg_fefo_warehouse_month WHERE $__timeFilter(month_start)) AND w.warehouse_name IN ($wh) GROUP BY 1, 2, 3) SELECT warehouse_name AS warehouse, generic_name AS medicine, cold_chain_flag AS cold, picks, non_fefo, packs_out_of_order, lots_held, earliest_expiry_days, CASE WHEN earliest_expiry_days <= 180 THEN '\u2716 Act' ELSE '\u25b2 Watch' END AS status FROM x WHERE non_fefo > 0 ORDER BY CASE WHEN earliest_expiry_days <= 180 THEN 0 ELSE 1 END, non_fefo DESC, packs_out_of_order DESC LIMIT 15"
+    }
+   ],
+   "options": {
+    "showHeader": true,
+    "cellHeight": "sm"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "align": "auto",
+      "cellOptions": {
+       "type": "auto"
+      },
+      "minWidth": 60
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "status"
+      },
+      "properties": [
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "color-text"
+        }
+       },
+       {
+        "id": "mappings",
+        "value": [
+         {
+          "type": "value",
+          "options": {
+           "\u2714 On target": {
+            "color": "#73BF69",
+            "text": "\u2714 On target"
+           },
+           "\u25b2 Watch": {
+            "color": "#FF9830",
+            "text": "\u25b2 Watch"
+           },
+           "\u2716 Act": {
+            "color": "#F2495C",
+            "text": "\u2716 Act"
+           },
+           "No target": {
+            "color": "#9fa7b3",
+            "text": "No target"
+           },
+           "Review": {
+            "color": "#FF9830",
+            "text": "Review"
+           },
+           "Review (cold chain)": {
+            "color": "#F2495C",
+            "text": "Review (cold chain)"
+           },
+           "Unknown flag": {
+            "color": "#B877D9",
+            "text": "Unknown flag"
+           },
+           "\u2716 Stocked out": {
+            "color": "#F2495C",
+            "text": "\u2716 Stocked out"
+           },
+           "\u25b2 Below safety stock": {
+            "color": "#FF9830",
+            "text": "\u25b2 Below safety stock"
+           },
+           "\u2714 Sells in time": {
+            "color": "#73BF69",
+            "text": "\u2714 Sells in time"
+           },
+           "\u25b2 Transfer or promote": {
+            "color": "#FF9830",
+            "text": "\u25b2 Transfer or promote"
+           },
+           "\u2716 Write-off risk": {
+            "color": "#F2495C",
+            "text": "\u2716 Write-off risk"
+           },
+           "Transfer": {
+            "color": "#5794F2",
+            "text": "Transfer"
+           },
+           "Reorder": {
+            "color": "#B877D9",
+            "text": "Reorder"
+           }
+          }
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": 13,
+   "type": "table",
+   "title": "Warehouse scorecard (latest month)",
+   "description": "Status uses the FEFO target (>= 98 on target, 95-98 watch, < 95 act).",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "pharma-pg"
+   },
+   "gridPos": {
+    "x": 14,
+    "y": 21,
+    "w": 10,
+    "h": 10
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT warehouse_name AS warehouse, ROUND((100.0 * SUM(picking_lot_days - non_fefo_lot_days) / NULLIF(SUM(picking_lot_days), 0))::numeric, 2) AS fefo_pct, ROUND((SUM(picking_accuracy_pct * picking_lot_days) / NULLIF(SUM(picking_lot_days), 0))::numeric, 2) AS pick_acc_pct, ROUND(AVG(dock_to_stock_hours)::numeric, 1) AS dock_to_stock_h, SUM(cycle_count_abs_variance) AS count_variance, SUM(expired_packs) AS expired, CASE WHEN ROUND((100.0 * SUM(picking_lot_days - non_fefo_lot_days) / NULLIF(SUM(picking_lot_days), 0))::numeric, 2) >= 98 THEN '\u2714 On target' WHEN ROUND((100.0 * SUM(picking_lot_days - non_fefo_lot_days) / NULLIF(SUM(picking_lot_days), 0))::numeric, 2) >= 95 THEN '\u25b2 Watch' ELSE '\u2716 Act' END AS status FROM mart.agg_fefo_warehouse_month WHERE month_start = (SELECT MAX(month_start) FROM mart.agg_fefo_warehouse_month WHERE $__timeFilter(month_start)) AND warehouse_name IN ($wh) GROUP BY 1 ORDER BY 2"
+    }
+   ],
+   "options": {
+    "showHeader": true,
+    "cellHeight": "sm"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "align": "auto",
+      "cellOptions": {
+       "type": "auto"
+      },
+      "minWidth": 60
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "status"
+      },
+      "properties": [
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "color-text"
+        }
+       },
+       {
+        "id": "mappings",
+        "value": [
+         {
+          "type": "value",
+          "options": {
+           "\u2714 On target": {
+            "color": "#73BF69",
+            "text": "\u2714 On target"
+           },
+           "\u25b2 Watch": {
+            "color": "#FF9830",
+            "text": "\u25b2 Watch"
+           },
+           "\u2716 Act": {
+            "color": "#F2495C",
+            "text": "\u2716 Act"
+           },
+           "No target": {
+            "color": "#9fa7b3",
+            "text": "No target"
+           },
+           "Review": {
+            "color": "#FF9830",
+            "text": "Review"
+           },
+           "Review (cold chain)": {
+            "color": "#F2495C",
+            "text": "Review (cold chain)"
+           },
+           "Unknown flag": {
+            "color": "#B877D9",
+            "text": "Unknown flag"
+           },
+           "\u2716 Stocked out": {
+            "color": "#F2495C",
+            "text": "\u2716 Stocked out"
+           },
+           "\u25b2 Below safety stock": {
+            "color": "#FF9830",
+            "text": "\u25b2 Below safety stock"
+           },
+           "\u2714 Sells in time": {
+            "color": "#73BF69",
+            "text": "\u2714 Sells in time"
+           },
+           "\u25b2 Transfer or promote": {
+            "color": "#FF9830",
+            "text": "\u25b2 Transfer or promote"
+           },
+           "\u2716 Write-off risk": {
+            "color": "#F2495C",
+            "text": "\u2716 Write-off risk"
+           },
+           "Transfer": {
+            "color": "#5794F2",
+            "text": "Transfer"
+           },
+           "Reorder": {
+            "color": "#B877D9",
+            "text": "Reorder"
+           }
+          }
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": 16,
+   "type": "row",
+   "title": "Detail (one click away): FEFO vs write-offs and warehouse process metrics",
+   "collapsed": true,
+   "panels": [
+    {
+     "id": 14,
+     "type": "table",
+     "title": "12 months per warehouse: FEFO, expired packs, damage and counting accuracy",
+     "description": "",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "gridPos": {
+      "x": 0,
+      "y": 32,
+      "w": 12,
+      "h": 8
+     },
+     "targets": [
+      {
+       "refId": "A",
+       "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pharma-pg"
+       },
+       "format": "table",
+       "rawQuery": true,
+       "editorMode": "code",
+       "rawSql": "SELECT warehouse_name AS warehouse, ROUND((100.0 * SUM(picking_lot_days - non_fefo_lot_days) / NULLIF(SUM(picking_lot_days), 0))::numeric, 2) AS fefo_pct, SUM(non_fefo_lot_days) AS non_fefo_picks, SUM(expired_packs) AS expired_packs, SUM(damaged_packs) AS damaged_packs, SUM(cycle_counts) AS cycle_counts, SUM(cycle_count_abs_variance) AS count_abs_variance FROM mart.agg_fefo_warehouse_month WHERE $__timeFilter(month_start) AND warehouse_name IN ($wh) GROUP BY 1 ORDER BY 2"
+      }
+     ],
+     "options": {
+      "showHeader": true,
+      "cellHeight": "sm"
+     },
+     "fieldConfig": {
+      "defaults": {
+       "custom": {
+        "align": "auto",
+        "cellOptions": {
+         "type": "auto"
+        },
+        "minWidth": 60
+       }
+      },
+      "overrides": [
+       {
+        "matcher": {
+         "id": "byName",
+         "options": "fefo_pct"
+        },
+        "properties": [
+         {
+          "id": "custom.cellOptions",
+          "value": {
+           "type": "color-background",
+           "mode": "gradient"
+          }
+         },
+         {
+          "id": "thresholds",
+          "value": {
+           "mode": "absolute",
+           "steps": [
+            {
+             "color": "#F2495C",
+             "value": null
+            },
+            {
+             "color": "#FF9830",
+             "value": 95
+            },
+            {
+             "color": "#73BF69",
+             "value": 98
+            }
+           ]
+          }
+         },
+         {
+          "id": "color",
+          "value": {
+           "mode": "thresholds"
+          }
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "id": 15,
+     "type": "timeseries",
+     "title": "Dock-to-stock hours per month (receiving speed)",
+     "description": "",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "gridPos": {
+      "x": 12,
+      "y": 32,
+      "w": 12,
+      "h": 8
+     },
+     "targets": [
+      {
+       "refId": "A",
+       "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pharma-pg"
+       },
+       "format": "time_series",
+       "rawQuery": true,
+       "editorMode": "code",
+       "rawSql": "SELECT month_start::timestamp AS time, warehouse_name AS metric, dock_to_stock_hours AS hours FROM mart.agg_fefo_warehouse_month WHERE $__timeFilter(month_start) AND warehouse_name IN ($wh) AND dock_to_stock_hours IS NOT NULL ORDER BY 1"
+      }
+     ],
+     "options": {
+      "legend": {
+       "displayMode": "list",
+       "placement": "bottom",
+       "showLegend": true
+      },
+      "tooltip": {
+       "mode": "multi",
+       "sort": "desc"
+      }
+     },
+     "fieldConfig": {
+      "defaults": {
+       "color": {
+        "mode": "palette-classic"
+       },
+       "custom": {
+        "drawStyle": "line",
+        "lineWidth": 2,
+        "fillOpacity": 0,
+        "gradientMode": "none",
+        "lineInterpolation": "smooth",
+        "showPoints": "auto",
+        "spanNulls": true,
+        "stacking": {
+         "mode": "none",
+         "group": "A"
+        }
+       },
+       "unit": "h"
+      },
+      "overrides": []
+     }
+    }
+   ],
+   "gridPos": {
+    "x": 0,
+    "y": 31,
+    "w": 24,
+    "h": 1
+   }
+  }
+ ],
+ "templating": {
+  "list": [
+   {
+    "name": "wh",
+    "label": "Warehouse",
+    "type": "query",
+    "datasource": {
+     "type": "grafana-postgresql-datasource",
+     "uid": "pharma-pg"
+    },
+    "refresh": 1,
+    "sort": 1,
+    "query": "SELECT DISTINCT warehouse_name FROM mart.agg_fefo_warehouse_month ORDER BY 1",
+    "definition": "SELECT DISTINCT warehouse_name FROM mart.agg_fefo_warehouse_month ORDER BY 1",
+    "includeAll": true,
+    "multi": true,
+    "current": {
+     "selected": true,
+     "text": [
+      "All"
+     ],
+     "value": [
+      "$__all"
+     ]
+    },
+    "options": []
+   }
+  ]
+ },
+ "annotations": {
+  "list": []
+ },
+ "links": []
+}

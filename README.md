@@ -20,7 +20,7 @@ own dashboard.
 |---|---|---|
 | **Phase 1 - Sales & Demand Intelligence** | Milestone 1: generator, ingestion (batch + stream), staging, star schema, query layer, 4 observability dashboards, design workbook | **Complete** |
 | | Milestone 2: 3 BI dashboards on the published marts, live refresh demo | **Complete** |
-| Phase 2 - Inventory, Expiry & Replenishment | Sources 02, 03, 04 | Planned |
+| **Phase 2 - Inventory, Expiry & Replenishment** | Milestone 3: IER generator (02/03/04), IER data mart (3 facts, partitioned snapshot fact), 3 IER BI dashboards, 2 refreshes | **Complete** |
 | Phase 3 - Traceability & Cold-Chain Performance | Sources 03, 04, 07 (IoT) | Planned |
 | Bonus - Enterprise fact constellation | Unify the three marts | Planned |
 
@@ -71,6 +71,9 @@ dags/                  Airflow DAGs (thin; logic lives in include/)
   p1_query_layer         timed dashboard queries and optimisation benchmark
   p1_storage_metrics     row counts, storage footprint, date coverage
   p1_stream_ingest       streaming-ingestion simulation
+  p2_generate_ier        IER oversampling (files 02, 03, 04; refresh 1 = Jan 2026, 2 = Feb 2026)
+  p2_ier_monitor         detects new IER loads, triggers the IER transform
+  p2_ier_transform       IER mart: dims -> 3 facts -> aggregates -> checks -> partitioned publish
 include/
   common/                configuration, DB helpers, step logging
   generator/             oversampling script
@@ -115,6 +118,18 @@ docs/                    reports and documentation
 
 The three BI dashboards (tag `pharma-bi`): BI 1 Hospital Forecast vs Actual and Unfulfilled Demand, BI 2 Channel Revenue Split and Gross Margin, BI 3 Fast vs Slow Moving Medicines. They read `mart.*` and refresh every minute; regenerate the JSON with `python grafana/build_bi_dashboards.py`.
 
+## Milestone 3 submission contents (Phase 2: IER DWH + BI)
+
+| # | Required item | Where |
+|---|---|---|
+| 1 | Project report (PDF, max 5 pages): DE dashboards, problems and solutions, approach | [Milestone.3.Report.pdf](Milestone.3.Report.pdf) |
+| 2 | Excel files | [Milestone.3.IER.DWH.Excel.xlsx](Milestone.3.IER.DWH.Excel.xlsx), [Milestone.3.IER.BI.Excel.xlsx](Milestone.3.IER.BI.Excel.xlsx) |
+| 3 | Demo video (DWH + BI, refreshed twice, max 5 min) | [Milestone.3.IER.DWH.BI.Video.md](Milestone.3.IER.DWH.BI.Video.md) |
+| 4 | All code | `dags/p2_*.py`, `include/generator/generate_ier.py`, `include/dwh/ier.py`, `include/dwh/sql/ier/`, `include/queries/sql/q8-q10*`, `grafana/build_ier_dashboards.py`, `grafana/dashboards/8_*, 9_*, 10_*` |
+| 5 | Diagrams and wireframes | [docs/milestone3/](docs/milestone3/) |
+
+**Run Phase 2:** `make seed-ier` (loads the 2023-2025 IER history; `p2_ier_monitor` starts `p2_ier_transform` automatically), then `make ier-refresh1` and `make ier-refresh2` (or trigger `p2_generate_ier` in the Airflow UI with `{"refresh_no": 1}` and `{"refresh_no": 2}`). Dashboards (tag `pharma-ier`): IER 1 Stockout vs Overstock, IER 2 Near-Expiry Risk Matrix, IER 3 FEFO Compliance; regenerate with `python grafana/build_ier_dashboards.py`.
+
 ## Documentation
 
 - [Milestone 1 report](docs/milestone1_report.md) - what each layer does, how it was built, dashboard explanations
@@ -130,4 +145,5 @@ The seven source CSV files are provided by the course and are **not** stored in 
 ## Demo
 
 Milestone 1 demo video: see [Milestone.1.SDI.DWH.Video.md](Milestone.1.SDI.DWH.Video.md)  
-Milestone 2 demo video: see [Milestone.2.SDI.BI.Video.md](Milestone.2.SDI.BI.Video.md)
+Milestone 2 demo video: see [Milestone.2.SDI.BI.Video.md](Milestone.2.SDI.BI.Video.md)  
+Milestone 3 demo video: see [Milestone.3.IER.DWH.BI.Video.md](Milestone.3.IER.DWH.BI.Video.md)

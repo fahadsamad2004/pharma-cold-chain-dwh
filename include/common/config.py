@@ -26,3 +26,6 @@ INGEST_API_URL = os.getenv("INGEST_API_URL", "http://ingest-api:8000")
 # Phase 1 only transforms these staging domains (others are loaded to staging but
 # stay untouched until Phases 2 and 3).
 PHASE1_DOMAINS = ("master", "sales", "hospital_demand")
+
+# Phase 2 (Inventory, Expiry & Replenishment mart) transforms these staging domains.
+PHASE2_DOMAINS = ("manufacturing", "delivery", "warehouse")

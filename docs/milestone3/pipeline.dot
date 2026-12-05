@@ -1,0 +1,14 @@
+digraph P {
+  graph [rankdir=LR, fontname="Helvetica", fontsize=10, nodesep=0.3, ranksep=0.35];
+  node [shape=box, style="rounded,filled", fillcolor="#eef3fb", color="#7a869a", fontname="Helvetica", fontsize=9];
+  edge [color="#7a869a", arrowsize=0.6, fontname="Helvetica", fontsize=8];
+  gen [label="p2_generate_ier (Airflow)\nrefresh_no 1 = Jan 2026, 2 = Feb\n02 batches, 03 deliveries,\n04 daily lot snapshots (.xlsx)", fillcolor="#fde2c8"];
+  land [label="data/landing\n(file-watcher)"]; api [label="Ingestion API\nvalidate + load"]; stg [label="Postgres stg.*\n(ODS, all TEXT)\n+ ops.batch_load_log"];
+  mon [label="p2_ier_monitor\n(every minute)", fillcolor="#fde2c8"];
+  tr [label="p2_ier_transform (Airflow)\nstage_ier -> dims -> 3 facts ->\naggregates -> 10 DQ checks", fillcolor="#fde2c8"];
+  duck [label="DuckDB warehouse\n(+ Parquet partitioned\nby snapshot year/month)"];
+  mart [label="Postgres mart.*\nfact_inventory_snapshot\nRANGE-partitioned by month"];
+  graf [label="Grafana\nIER 1 stock, IER 2 expiry,\nIER 3 FEFO + DE dashboards", fillcolor="#e3f4df"];
+  q [label="p1_query_layer +\np1_storage_metrics", fillcolor="#fde2c8"];
+  gen -> land -> api -> stg -> mon -> tr -> duck -> mart -> graf; tr -> q [style=dashed, label="trigger"]; q -> graf [style=dashed];
+}
