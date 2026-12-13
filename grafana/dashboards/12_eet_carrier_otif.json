@@ -1,0 +1,1183 @@
+{
+ "uid": "eet-carrier",
+ "title": "EET 2 - Carrier OTIF & Freight Cost Efficiency",
+ "description": "Phase 3 EET BI 2: carrier OTIF delivery performance and freight cost efficiency.",
+ "tags": [
+  "pharma-eet"
+ ],
+ "timezone": "browser",
+ "schemaVersion": 39,
+ "version": 4,
+ "refresh": "1m",
+ "time": {
+  "from": "2025-03-01T00:00:00.000Z",
+  "to": "2026-02-28T23:59:59.000Z"
+ },
+ "style": "dark",
+ "editable": true,
+ "graphTooltip": 1,
+ "panels": [
+  {
+   "id": 1,
+   "type": "text",
+   "title": "",
+   "gridPos": {
+    "x": 0,
+    "y": 0,
+    "w": 16,
+    "h": 4
+   },
+   "options": {
+    "mode": "markdown",
+    "content": "### Which carriers deliver on time and in full, at what freight cost - and which lanes should move to another carrier?\n**Decision:** where to shift volume or renegotiate rates at the next carrier review.  \n**For:** logistics / procurement manager (strategic dashboard: compare, decide). OTIF = on time AND in full, per shipment line."
+   },
+   "transparent": true,
+   "description": "Filters apply to every panel. KPI tiles show the latest month of the selected period. The latest month can be partial while a refresh is running. Targets are proposed course assumptions (see the scorecard)."
+  },
+  {
+   "id": 2,
+   "type": "stat",
+   "title": "Data through",
+   "description": "Latest actual delivery date in the conformed delivery fact (Phase 2 mart). Shipments dispatched late in a month arrive early in the next one, so this can be a few days past the IoT data.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "pharma-pg"
+   },
+   "gridPos": {
+    "x": 16,
+    "y": 0,
+    "w": 4,
+    "h": 4
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT to_char(MAX(to_date(actual_delivery_date_key::text, 'YYYYMMDD')), 'DD Mon YYYY') AS \"data through\" FROM mart.fact_inbound_delivery WHERE actual_delivery_date_key > 0"
+    }
+   ],
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "/.*/",
+     "values": false
+    },
+    "colorMode": "none",
+    "graphMode": "none",
+    "textMode": "value",
+    "justifyMode": "center",
+    "orientation": "auto",
+    "wideLayout": false
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "fixed",
+      "fixedColor": "#9fa7b3"
+     }
+    },
+    "overrides": []
+   }
+  },
+  {
+   "id": 4,
+   "type": "stat",
+   "title": "Pipeline last run",
+   "description": "Start of the latest p3_eet_transform run (server time). It runs after every IoT micro-batch.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "pharma-pg"
+   },
+   "gridPos": {
+    "x": 20,
+    "y": 0,
+    "w": 4,
+    "h": 4
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT to_char(MAX(started_at), 'DD Mon HH24:MI') AS \"last run\" FROM ops.etl_step_log WHERE dag_id = 'p3_eet_transform'"
+    }
+   ],
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "/.*/",
+     "values": false
+    },
+    "colorMode": "none",
+    "graphMode": "none",
+    "textMode": "value",
+    "justifyMode": "center",
+    "orientation": "auto",
+    "wideLayout": false
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "fixed",
+      "fixedColor": "#9fa7b3"
+     }
+    },
+    "overrides": []
+   }
+  },
+  {
+   "id": 5,
+   "type": "stat",
+   "title": "OTIF (goal >= 95%)",
+   "description": "Definition: shipment lines delivered on or before the promised date AND with received = shipped (OTIFFlag) / all lines x 100. Grain: line; per month of actual delivery; tile = latest month. Target >= 95 (act < 90). Owner: logistics.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "pharma-pg"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 4,
+    "w": 6,
+    "h": 6
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "format": "time_series",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT month_start::timestamp AS time, ROUND((100.0 * SUM(otif_lines) / NULLIF(SUM(lines), 0))::numeric, 1) AS pct FROM mart.agg_carrier_month WHERE $__timeFilter(month_start) AND carrier_name IN ($carrier) AND transport_mode IN ($mode) GROUP BY 1 ORDER BY 1"
+    }
+   ],
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "area",
+    "textMode": "value",
+    "justifyMode": "auto",
+    "orientation": "auto",
+    "wideLayout": false
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "#F2495C",
+        "value": null
+       },
+       {
+        "color": "#FF9830",
+        "value": 90
+       },
+       {
+        "color": "#73BF69",
+        "value": 95
+       }
+      ]
+     },
+     "unit": "percent",
+     "decimals": 1
+    },
+    "overrides": []
+   }
+  },
+  {
+   "id": 6,
+   "type": "stat",
+   "title": "On time (goal >= 97%)",
+   "description": "Definition: lines with OnTimeDeliveryFlag = Y / all lines. Per month. Target >= 97 (act < 92).",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "pharma-pg"
+   },
+   "gridPos": {
+    "x": 6,
+    "y": 4,
+    "w": 6,
+    "h": 6
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "format": "time_series",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT month_start::timestamp AS time, ROUND((100.0 * SUM(on_time_lines) / NULLIF(SUM(lines), 0))::numeric, 1) AS pct FROM mart.agg_carrier_month WHERE $__timeFilter(month_start) AND carrier_name IN ($carrier) AND transport_mode IN ($mode) GROUP BY 1 ORDER BY 1"
+    }
+   ],
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "area",
+    "textMode": "value",
+    "justifyMode": "auto",
+    "orientation": "auto",
+    "wideLayout": false
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "#F2495C",
+        "value": null
+       },
+       {
+        "color": "#FF9830",
+        "value": 92
+       },
+       {
+        "color": "#73BF69",
+        "value": 97
+       }
+      ]
+     },
+     "unit": "percent",
+     "decimals": 1
+    },
+    "overrides": []
+   }
+  },
+  {
+   "id": 7,
+   "type": "stat",
+   "title": "In full (goal >= 97%)",
+   "description": "Definition: lines with no damaged or short packs / all lines. Per month. Target >= 97 (act < 92).",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "pharma-pg"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 4,
+    "w": 6,
+    "h": 6
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "format": "time_series",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT month_start::timestamp AS time, ROUND((100.0 * SUM(in_full_lines) / NULLIF(SUM(lines), 0))::numeric, 1) AS pct FROM mart.agg_carrier_month WHERE $__timeFilter(month_start) AND carrier_name IN ($carrier) AND transport_mode IN ($mode) GROUP BY 1 ORDER BY 1"
+    }
+   ],
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "area",
+    "textMode": "value",
+    "justifyMode": "auto",
+    "orientation": "auto",
+    "wideLayout": false
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "#F2495C",
+        "value": null
+       },
+       {
+        "color": "#FF9830",
+        "value": 92
+       },
+       {
+        "color": "#73BF69",
+        "value": 97
+       }
+      ]
+     },
+     "unit": "percent",
+     "decimals": 1
+    },
+    "overrides": []
+   }
+  },
+  {
+   "id": 8,
+   "type": "stat",
+   "title": "Freight cost per pack",
+   "description": "Definition: freight cost USD / packs shipped. Per month. Context, not a target: compare it with the service level (air costs about 3x road).",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "pharma-pg"
+   },
+   "gridPos": {
+    "x": 18,
+    "y": 4,
+    "w": 6,
+    "h": 6
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "format": "time_series",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT month_start::timestamp AS time, ROUND((SUM(freight_usd) / NULLIF(SUM(shipped_packs), 0))::numeric, 3) AS usd FROM mart.agg_carrier_month WHERE $__timeFilter(month_start) AND carrier_name IN ($carrier) AND transport_mode IN ($mode) GROUP BY 1 ORDER BY 1"
+    }
+   ],
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "area",
+    "textMode": "value",
+    "justifyMode": "auto",
+    "orientation": "auto",
+    "wideLayout": false
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "#5794F2",
+        "value": null
+       }
+      ]
+     },
+     "unit": "currencyUSD",
+     "decimals": 3
+    },
+    "overrides": []
+   }
+  },
+  {
+   "id": 9,
+   "type": "row",
+   "title": "Who performs, and at what price?",
+   "collapsed": false,
+   "panels": [],
+   "gridPos": {
+    "x": 0,
+    "y": 10,
+    "w": 24,
+    "h": 1
+   }
+  },
+  {
+   "id": 10,
+   "type": "barchart",
+   "title": "OTIF % by carrier (selected period, worst first)",
+   "description": "Sorted bars from zero; the 95% goal is in the title and the scorecard.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "pharma-pg"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 11,
+    "w": 12,
+    "h": 9
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT carrier_name AS carrier, ROUND((100.0 * SUM(otif_lines) / NULLIF(SUM(lines), 0))::numeric, 1) AS \"OTIF %\" FROM mart.agg_carrier_month WHERE $__timeFilter(month_start) AND carrier_name IN ($carrier) AND transport_mode IN ($mode) GROUP BY 1 ORDER BY 2"
+    }
+   ],
+   "options": {
+    "orientation": "horizontal",
+    "xField": "carrier",
+    "xTickLabelRotation": 0,
+    "showValue": "auto",
+    "stacking": "none",
+    "groupWidth": 0.7,
+    "barWidth": 0.9,
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "showLegend": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "none"
+    }
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "palette-classic"
+     },
+     "custom": {
+      "fillOpacity": 85,
+      "gradientMode": "none",
+      "lineWidth": 0
+     },
+     "unit": "percent"
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "OTIF %"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#8AA4C8"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": 11,
+   "type": "barchart",
+   "title": "Freight cost per pack by carrier (USD, cheapest first)",
+   "description": "Read together with the left chart: a carrier that is both expensive and late is the first to lose volume.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "pharma-pg"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 11,
+    "w": 12,
+    "h": 9
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT carrier_name AS carrier, ROUND((SUM(freight_usd) / NULLIF(SUM(shipped_packs), 0))::numeric, 3) AS \"USD per pack\" FROM mart.agg_carrier_month WHERE $__timeFilter(month_start) AND carrier_name IN ($carrier) AND transport_mode IN ($mode) GROUP BY 1 ORDER BY 2"
+    }
+   ],
+   "options": {
+    "orientation": "horizontal",
+    "xField": "carrier",
+    "xTickLabelRotation": 0,
+    "showValue": "auto",
+    "stacking": "none",
+    "groupWidth": 0.7,
+    "barWidth": 0.9,
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "showLegend": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "none"
+    }
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "palette-classic"
+     },
+     "custom": {
+      "fillOpacity": 85,
+      "gradientMode": "none",
+      "lineWidth": 0
+     },
+     "unit": "currencyUSD"
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "USD per pack"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#8AA4C8"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": 12,
+   "type": "row",
+   "title": "Which lanes to act on?",
+   "collapsed": false,
+   "panels": [],
+   "gridPos": {
+    "x": 0,
+    "y": 20,
+    "w": 24,
+    "h": 1
+   }
+  },
+  {
+   "id": 13,
+   "type": "table",
+   "title": "Act first: carrier x lane with the lowest OTIF (selected period, >= 3 lines)",
+   "description": "Shift volume when OTIF < 85% on the lane; renegotiate (service credits) when 85-95%. Lanes with fewer than 3 lines are not judged.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "pharma-pg"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 21,
+    "w": 14,
+    "h": 10
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT c.carrier_name AS carrier, v.lane, f.transport_mode AS mode, COUNT(*) AS lines, ROUND((100.0 * AVG(f.otif))::numeric, 1) AS otif_pct, SUM(1 - f.on_time) AS late_lines, SUM(f.damaged_qty + f.short_qty) AS damaged_short, ROUND((SUM(f.freight_cost_usd) / NULLIF(SUM(f.shipped_qty), 0))::numeric, 3) AS usd_per_pack, CASE WHEN AVG(f.otif) < 0.85 THEN '\u2716 Shift volume' WHEN AVG(f.otif) < 0.95 THEN '\u25b2 Renegotiate' ELSE '\u2714 On target' END AS status FROM mart.fact_inbound_delivery f JOIN mart.dim_carrier c ON c.carrier_key = f.carrier_key JOIN mart.dim_vehicle v ON v.shipment_id = f.shipment_id WHERE $__timeFilter(f.actual_delivery_date_key::text::date) AND f.actual_delivery_date_key > 0 AND c.carrier_name IN ($carrier) AND f.transport_mode IN ($mode) GROUP BY 1, 2, 3 HAVING COUNT(*) >= 3 ORDER BY 5, 4 DESC LIMIT 15"
+    }
+   ],
+   "options": {
+    "showHeader": true,
+    "cellHeight": "sm"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "align": "auto",
+      "cellOptions": {
+       "type": "auto"
+      },
+      "minWidth": 60
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "status"
+      },
+      "properties": [
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "color-text"
+        }
+       },
+       {
+        "id": "mappings",
+        "value": [
+         {
+          "type": "value",
+          "options": {
+           "\u2714 On target": {
+            "color": "#73BF69",
+            "text": "\u2714 On target"
+           },
+           "\u25b2 Watch": {
+            "color": "#FF9830",
+            "text": "\u25b2 Watch"
+           },
+           "\u2716 Act": {
+            "color": "#F2495C",
+            "text": "\u2716 Act"
+           },
+           "No target": {
+            "color": "#9fa7b3",
+            "text": "No target"
+           },
+           "Review": {
+            "color": "#FF9830",
+            "text": "Review"
+           },
+           "Review (cold chain)": {
+            "color": "#F2495C",
+            "text": "Review (cold chain)"
+           },
+           "Unknown flag": {
+            "color": "#B877D9",
+            "text": "Unknown flag"
+           },
+           "\u2716 Product exposed": {
+            "color": "#F2495C",
+            "text": "\u2716 Product exposed"
+           },
+           "\u25b2 Breach, no product": {
+            "color": "#FF9830",
+            "text": "\u25b2 Breach, no product"
+           },
+           "\u2714 In range": {
+            "color": "#73BF69",
+            "text": "\u2714 In range"
+           },
+           "\u2716 Quarantine & QA review": {
+            "color": "#F2495C",
+            "text": "\u2716 Quarantine & QA review"
+           },
+           "\u25b2 Recall check (sold)": {
+            "color": "#FF9830",
+            "text": "\u25b2 Recall check (sold)"
+           },
+           "\u25b2 Inspect (shock)": {
+            "color": "#FF9830",
+            "text": "\u25b2 Inspect (shock)"
+           },
+           "\u2714 No action": {
+            "color": "#73BF69",
+            "text": "\u2714 No action"
+           },
+           "\u2716 Shift volume": {
+            "color": "#F2495C",
+            "text": "\u2716 Shift volume"
+           },
+           "\u25b2 Renegotiate": {
+            "color": "#FF9830",
+            "text": "\u25b2 Renegotiate"
+           }
+          }
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": 14,
+   "type": "table",
+   "title": "Carrier scorecard (selected period)",
+   "description": "Shocks = in-transit readings >= 2.5 g from the shipment loggers (IoT).",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "pharma-pg"
+   },
+   "gridPos": {
+    "x": 14,
+    "y": 21,
+    "w": 10,
+    "h": 10
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT carrier_name AS carrier, SUM(lines) AS lines, ROUND((100.0 * SUM(otif_lines) / NULLIF(SUM(lines), 0))::numeric, 1) AS otif_pct, ROUND((100.0 * SUM(on_time_lines) / NULLIF(SUM(lines), 0))::numeric, 1) AS on_time_pct, ROUND((100.0 * SUM(in_full_lines) / NULLIF(SUM(lines), 0))::numeric, 1) AS in_full_pct, ROUND((SUM(freight_usd) / NULLIF(SUM(shipped_packs), 0))::numeric, 3) AS usd_pack, SUM(shock_events) AS shocks, CASE WHEN 100.0 * SUM(otif_lines) / NULLIF(SUM(lines), 0) >= 95 THEN '\u2714 On target' WHEN 100.0 * SUM(otif_lines) / NULLIF(SUM(lines), 0) >= 90 THEN '\u25b2 Watch' ELSE '\u2716 Act' END AS status FROM mart.agg_carrier_month WHERE $__timeFilter(month_start) AND carrier_name IN ($carrier) AND transport_mode IN ($mode) GROUP BY 1 ORDER BY 3"
+    }
+   ],
+   "options": {
+    "showHeader": true,
+    "cellHeight": "sm"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "align": "auto",
+      "cellOptions": {
+       "type": "auto"
+      },
+      "minWidth": 60
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "status"
+      },
+      "properties": [
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "color-text"
+        }
+       },
+       {
+        "id": "mappings",
+        "value": [
+         {
+          "type": "value",
+          "options": {
+           "\u2714 On target": {
+            "color": "#73BF69",
+            "text": "\u2714 On target"
+           },
+           "\u25b2 Watch": {
+            "color": "#FF9830",
+            "text": "\u25b2 Watch"
+           },
+           "\u2716 Act": {
+            "color": "#F2495C",
+            "text": "\u2716 Act"
+           },
+           "No target": {
+            "color": "#9fa7b3",
+            "text": "No target"
+           },
+           "Review": {
+            "color": "#FF9830",
+            "text": "Review"
+           },
+           "Review (cold chain)": {
+            "color": "#F2495C",
+            "text": "Review (cold chain)"
+           },
+           "Unknown flag": {
+            "color": "#B877D9",
+            "text": "Unknown flag"
+           },
+           "\u2716 Product exposed": {
+            "color": "#F2495C",
+            "text": "\u2716 Product exposed"
+           },
+           "\u25b2 Breach, no product": {
+            "color": "#FF9830",
+            "text": "\u25b2 Breach, no product"
+           },
+           "\u2714 In range": {
+            "color": "#73BF69",
+            "text": "\u2714 In range"
+           },
+           "\u2716 Quarantine & QA review": {
+            "color": "#F2495C",
+            "text": "\u2716 Quarantine & QA review"
+           },
+           "\u25b2 Recall check (sold)": {
+            "color": "#FF9830",
+            "text": "\u25b2 Recall check (sold)"
+           },
+           "\u25b2 Inspect (shock)": {
+            "color": "#FF9830",
+            "text": "\u25b2 Inspect (shock)"
+           },
+           "\u2714 No action": {
+            "color": "#73BF69",
+            "text": "\u2714 No action"
+           },
+           "\u2716 Shift volume": {
+            "color": "#F2495C",
+            "text": "\u2716 Shift volume"
+           },
+           "\u25b2 Renegotiate": {
+            "color": "#FF9830",
+            "text": "\u25b2 Renegotiate"
+           }
+          }
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": 18,
+   "type": "row",
+   "title": "Detail (one click away): OTIF trend, exceptions and transit time",
+   "collapsed": true,
+   "panels": [
+    {
+     "id": 15,
+     "type": "timeseries",
+     "title": "OTIF % per carrier per month",
+     "description": "",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "gridPos": {
+      "x": 0,
+      "y": 32,
+      "w": 12,
+      "h": 8
+     },
+     "targets": [
+      {
+       "refId": "A",
+       "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pharma-pg"
+       },
+       "format": "time_series",
+       "rawQuery": true,
+       "editorMode": "code",
+       "rawSql": "SELECT month_start::timestamp AS time, carrier_name AS metric, ROUND((100.0 * SUM(otif_lines) / NULLIF(SUM(lines), 0))::numeric, 1) AS pct FROM mart.agg_carrier_month WHERE $__timeFilter(month_start) AND carrier_name IN ($carrier) AND transport_mode IN ($mode) GROUP BY 1, 2 ORDER BY 1"
+      }
+     ],
+     "options": {
+      "legend": {
+       "displayMode": "list",
+       "placement": "bottom",
+       "showLegend": true
+      },
+      "tooltip": {
+       "mode": "multi",
+       "sort": "desc"
+      }
+     },
+     "fieldConfig": {
+      "defaults": {
+       "color": {
+        "mode": "palette-classic"
+       },
+       "custom": {
+        "drawStyle": "line",
+        "lineWidth": 2,
+        "fillOpacity": 0,
+        "gradientMode": "none",
+        "lineInterpolation": "smooth",
+        "showPoints": "auto",
+        "spanNulls": true,
+        "stacking": {
+         "mode": "none",
+         "group": "A"
+        }
+       },
+       "unit": "percent",
+       "min": 50,
+       "max": 100
+      },
+      "overrides": []
+     }
+    },
+    {
+     "id": 16,
+     "type": "table",
+     "title": "Delivery exceptions by reason (selected period)",
+     "description": "",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "gridPos": {
+      "x": 12,
+      "y": 32,
+      "w": 12,
+      "h": 8
+     },
+     "targets": [
+      {
+       "refId": "A",
+       "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pharma-pg"
+       },
+       "format": "table",
+       "rawQuery": true,
+       "editorMode": "code",
+       "rawSql": "SELECT COALESCE(NULLIF(f.exception_reason, ''), 'none') AS reason, COUNT(*) AS lines, SUM(1 - f.otif) AS not_otif, SUM(f.damaged_qty) AS damaged, SUM(f.short_qty) AS short FROM mart.fact_inbound_delivery f JOIN mart.dim_carrier c ON c.carrier_key = f.carrier_key JOIN mart.dim_vehicle v ON v.shipment_id = f.shipment_id WHERE $__timeFilter(f.actual_delivery_date_key::text::date) AND f.actual_delivery_date_key > 0 AND c.carrier_name IN ($carrier) AND f.transport_mode IN ($mode) GROUP BY 1 ORDER BY 2 DESC"
+      }
+     ],
+     "options": {
+      "showHeader": true,
+      "cellHeight": "sm"
+     },
+     "fieldConfig": {
+      "defaults": {
+       "custom": {
+        "align": "auto",
+        "cellOptions": {
+         "type": "auto"
+        },
+        "minWidth": 60
+       }
+      },
+      "overrides": [
+       {
+        "matcher": {
+         "id": "byName",
+         "options": "status"
+        },
+        "properties": [
+         {
+          "id": "custom.cellOptions",
+          "value": {
+           "type": "color-text"
+          }
+         },
+         {
+          "id": "mappings",
+          "value": [
+           {
+            "type": "value",
+            "options": {
+             "\u2714 On target": {
+              "color": "#73BF69",
+              "text": "\u2714 On target"
+             },
+             "\u25b2 Watch": {
+              "color": "#FF9830",
+              "text": "\u25b2 Watch"
+             },
+             "\u2716 Act": {
+              "color": "#F2495C",
+              "text": "\u2716 Act"
+             },
+             "No target": {
+              "color": "#9fa7b3",
+              "text": "No target"
+             },
+             "Review": {
+              "color": "#FF9830",
+              "text": "Review"
+             },
+             "Review (cold chain)": {
+              "color": "#F2495C",
+              "text": "Review (cold chain)"
+             },
+             "Unknown flag": {
+              "color": "#B877D9",
+              "text": "Unknown flag"
+             },
+             "\u2716 Product exposed": {
+              "color": "#F2495C",
+              "text": "\u2716 Product exposed"
+             },
+             "\u25b2 Breach, no product": {
+              "color": "#FF9830",
+              "text": "\u25b2 Breach, no product"
+             },
+             "\u2714 In range": {
+              "color": "#73BF69",
+              "text": "\u2714 In range"
+             },
+             "\u2716 Quarantine & QA review": {
+              "color": "#F2495C",
+              "text": "\u2716 Quarantine & QA review"
+             },
+             "\u25b2 Recall check (sold)": {
+              "color": "#FF9830",
+              "text": "\u25b2 Recall check (sold)"
+             },
+             "\u25b2 Inspect (shock)": {
+              "color": "#FF9830",
+              "text": "\u25b2 Inspect (shock)"
+             },
+             "\u2714 No action": {
+              "color": "#73BF69",
+              "text": "\u2714 No action"
+             },
+             "\u2716 Shift volume": {
+              "color": "#F2495C",
+              "text": "\u2716 Shift volume"
+             },
+             "\u25b2 Renegotiate": {
+              "color": "#FF9830",
+              "text": "\u25b2 Renegotiate"
+             }
+            }
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "id": 17,
+     "type": "table",
+     "title": "Transit time and cost by transport mode",
+     "description": "",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "gridPos": {
+      "x": 0,
+      "y": 40,
+      "w": 24,
+      "h": 6
+     },
+     "targets": [
+      {
+       "refId": "A",
+       "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pharma-pg"
+       },
+       "format": "table",
+       "rawQuery": true,
+       "editorMode": "code",
+       "rawSql": "SELECT f.transport_mode AS mode, COUNT(*) AS lines, ROUND(AVG(f.transit_hours)::numeric, 1) AS avg_transit_h, ROUND((SUM(f.freight_cost_usd) / NULLIF(SUM(f.distance_miles), 0))::numeric, 2) AS usd_per_mile, ROUND((SUM(f.freight_cost_usd) / NULLIF(SUM(f.shipped_qty), 0))::numeric, 3) AS usd_per_pack, ROUND((100.0 * AVG(f.otif))::numeric, 1) AS otif_pct FROM mart.fact_inbound_delivery f JOIN mart.dim_carrier c ON c.carrier_key = f.carrier_key JOIN mart.dim_vehicle v ON v.shipment_id = f.shipment_id WHERE $__timeFilter(f.actual_delivery_date_key::text::date) AND f.actual_delivery_date_key > 0 AND c.carrier_name IN ($carrier) AND f.transport_mode IN ($mode) GROUP BY 1 ORDER BY 5"
+      }
+     ],
+     "options": {
+      "showHeader": true,
+      "cellHeight": "sm"
+     },
+     "fieldConfig": {
+      "defaults": {
+       "custom": {
+        "align": "auto",
+        "cellOptions": {
+         "type": "auto"
+        },
+        "minWidth": 60
+       }
+      },
+      "overrides": []
+     }
+    }
+   ],
+   "gridPos": {
+    "x": 0,
+    "y": 31,
+    "w": 24,
+    "h": 1
+   }
+  }
+ ],
+ "templating": {
+  "list": [
+   {
+    "name": "carrier",
+    "label": "Carrier",
+    "type": "query",
+    "datasource": {
+     "type": "grafana-postgresql-datasource",
+     "uid": "pharma-pg"
+    },
+    "refresh": 1,
+    "sort": 1,
+    "query": "SELECT DISTINCT carrier_name FROM mart.agg_carrier_month ORDER BY 1",
+    "definition": "SELECT DISTINCT carrier_name FROM mart.agg_carrier_month ORDER BY 1",
+    "includeAll": true,
+    "multi": true,
+    "current": {
+     "selected": true,
+     "text": [
+      "All"
+     ],
+     "value": [
+      "$__all"
+     ]
+    },
+    "options": []
+   },
+   {
+    "name": "mode",
+    "label": "Transport mode",
+    "type": "query",
+    "datasource": {
+     "type": "grafana-postgresql-datasource",
+     "uid": "pharma-pg"
+    },
+    "refresh": 1,
+    "sort": 1,
+    "query": "SELECT DISTINCT transport_mode FROM mart.agg_carrier_month ORDER BY 1",
+    "definition": "SELECT DISTINCT transport_mode FROM mart.agg_carrier_month ORDER BY 1",
+    "includeAll": true,
+    "multi": true,
+    "current": {
+     "selected": true,
+     "text": [
+      "All"
+     ],
+     "value": [
+      "$__all"
+     ]
+    },
+    "options": []
+   }
+  ]
+ },
+ "annotations": {
+  "list": []
+ },
+ "links": []
+}

@@ -21,7 +21,7 @@ own dashboard.
 | **Phase 1 - Sales & Demand Intelligence** | Milestone 1: generator, ingestion (batch + stream), staging, star schema, query layer, 4 observability dashboards, design workbook | **Complete** |
 | | Milestone 2: 3 BI dashboards on the published marts, live refresh demo | **Complete** |
 | **Phase 2 - Inventory, Expiry & Replenishment** | Milestone 3: IER generator (02/03/04), IER data mart (3 facts, partitioned snapshot fact), 3 IER BI dashboards, 2 refreshes | **Complete** |
-| Phase 3 - Traceability & Cold-Chain Performance | Sources 03, 04, 07 (IoT) | Planned |
+| **Phase 3 - Traceability & Cold-Chain Performance** | Milestone 4: IoT generator + every-minute micro-batch stream, EET mart (reading fact partitioned by event date, hourly thermal exposure, lot trace), 3 EET BI dashboards, 2 refreshes | **Complete** |
 | Bonus - Enterprise fact constellation | Unify the three marts | Planned |
 
 ## Architecture
@@ -74,6 +74,9 @@ dags/                  Airflow DAGs (thin; logic lives in include/)
   p2_generate_ier        IER oversampling (files 02, 03, 04; refresh 1 = Jan 2026, 2 = Feb 2026)
   p2_ier_monitor         detects new IER loads, triggers the IER transform
   p2_ier_transform       IER mart: dims -> 3 facts -> aggregates -> checks -> partitioned publish
+  p3_generate_eet        IoT oversampling (file 07) into the stream queue data/stream/
+  p3_iot_microbatch      every minute: next <= 4,000 readings -> validation -> stg.iot -> triggers the EET transform
+  p3_eet_transform       EET mart: devices, vehicles -> reading fact (dynamic range validation) -> hourly exposure, lot trace -> checks -> partitioned publish
 include/
   common/                configuration, DB helpers, step logging
   generator/             oversampling script
@@ -129,6 +132,17 @@ The three BI dashboards (tag `pharma-bi`): BI 1 Hospital Forecast vs Actual and 
 | 5 | Diagrams and wireframes | [docs/milestone3/](docs/milestone3/) |
 
 **Run Phase 2:** `make seed-ier` (loads the 2023-2025 IER history; `p2_ier_monitor` starts `p2_ier_transform` automatically), then `make ier-refresh1` and `make ier-refresh2` (or trigger `p2_generate_ier` in the Airflow UI with `{"refresh_no": 1}` and `{"refresh_no": 2}`). Dashboards (tag `pharma-ier`): IER 1 Stockout vs Overstock, IER 2 Near-Expiry Risk Matrix, IER 3 FEFO Compliance; regenerate with `python grafana/build_ier_dashboards.py`.
+
+## Milestone 4 submission contents (Phase 3: EET DWH + BI)
+
+| # | Required item | Where |
+|---|---|---|
+| 1 | Project report (PDF, max 5 pages): DE dashboards, problems and solutions, approach | [Milestone.4.Report.pdf](Milestone.4.Report.pdf) |
+| 2 | Excel files | [Milestone.4.EET.DWH.Excel.xlsx](Milestone.4.EET.DWH.Excel.xlsx), [Milestone.4.EET.BI.Excel.xlsx](Milestone.4.EET.BI.Excel.xlsx) |
+| 3 | Demo video (DWH + BI, refreshed twice, max 5 min) | [Milestone.4.EET.DWH.BI.Video.md](Milestone.4.EET.DWH.BI.Video.md) |
+| 4 | All code | `dags/p3_*.py`, `include/generator/generate_eet.py`, `include/streaming/microbatch.py`, `include/dwh/eet.py`, `include/dwh/sql/eet/`, `include/queries/sql/q11-q12*`, `grafana/build_eet_dashboards.py`, `grafana/dashboards/11_*, 12_*, 13_*` |
+
+**Run Phase 3:** `make seed-eet` (batch-loads the 2023-2025 IoT history; `p3_iot_microbatch` starts `p3_eet_transform` within a minute), then `make eet-refresh1` and `make eet-refresh2` (or trigger `p3_generate_eet` with `{"refresh_no": 1}` / `{"refresh_no": 2}`); each month streams in 3 micro-batches. Dashboards (tag `pharma-eet`): EET 1 Excursion Heatmap, EET 2 Carrier OTIF & Freight, EET 3 Traceability & Recall.
 
 ## Documentation
 

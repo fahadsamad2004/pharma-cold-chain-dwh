@@ -1,0 +1,12 @@
+digraph P {
+  graph [rankdir=LR, fontname="Helvetica", fontsize=10, nodesep=0.3, ranksep=0.35];
+  node [shape=box, style="rounded,filled", fillcolor="#eef3fb", color="#7a869a", fontname="Helvetica", fontsize=9];
+  edge [color="#7a869a", arrowsize=0.6, fontname="Helvetica", fontsize=8];
+  hist [label="07 IoT history\n(293,425 readings)\nmake seed-eet -> landing"]; gen [label="p3_generate_eet\nrefresh 1 = Jan 2026, 2 = Feb\nzone + shipment loggers", fillcolor="#fde2c8"];
+  q [label="stream queue\ndata/stream/\n(event-time order)"]; mb [label="p3_iot_microbatch\nEVERY MINUTE: next <= 4,000\nreadings, validation,\nexactly-once offset", fillcolor="#fde2c8"];
+  w [label="file-watcher +\ningestion API"]; stg [label="Postgres stg.iot\n+ ops.batch_load_log\n+ ops.stream_metrics"];
+  tr [label="p3_eet_transform\ndims -> reading fact (dynamic range\nvalidation vs medicines present) ->\nhourly exposure, lot trace -> 9 DQ checks", fillcolor="#fde2c8"];
+  duck [label="DuckDB (+ Phase 1-2 marts)\nParquet partitioned\nby event year/month"]; mart [label="Postgres mart.*\nfact_iot_reading RANGE-\npartitioned by month"];
+  graf [label="Grafana\nEET 1 excursions, EET 2 carriers,\nEET 3 traceability + DE dashboards", fillcolor="#e3f4df"];
+  hist -> w -> stg; gen -> q -> mb -> stg; stg -> tr [label="triggered by\nthe micro-batch DAG"]; tr -> duck -> mart -> graf;
+}

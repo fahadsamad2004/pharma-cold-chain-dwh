@@ -1029,7 +1029,7 @@
        "format": "time_series",
        "rawQuery": true,
        "editorMode": "code",
-       "rawSql": "SELECT date_trunc('month', to_date(release_date_key::text, 'YYYYMMDD'))::timestamp AS time, 'released by plants' AS metric, SUM(released_qty) AS packs FROM mart.fact_manufacturing_batch WHERE release_date_key > 0 AND $__timeFilter(to_date(release_date_key::text, 'YYYYMMDD')) GROUP BY 1, 2 UNION ALL SELECT date_trunc('month', to_date(actual_delivery_date_key::text, 'YYYYMMDD'))::timestamp, 'received by warehouses', SUM(received_qty) FROM mart.fact_inbound_delivery WHERE actual_delivery_date_key > 0 AND $__timeFilter(to_date(actual_delivery_date_key::text, 'YYYYMMDD')) GROUP BY 1, 2 ORDER BY 1"
+       "rawSql": "SELECT date_trunc('month', to_date(release_date_key::text, 'YYYYMMDD'))::timestamp AS time, 'released by plants' AS metric, SUM(released_qty) AS packs FROM mart.fact_manufacturing_batch WHERE release_date_key > 0 AND $__timeFilter(release_date_key::text::date) GROUP BY 1, 2 UNION ALL SELECT date_trunc('month', to_date(actual_delivery_date_key::text, 'YYYYMMDD'))::timestamp, 'received by warehouses', SUM(received_qty) FROM mart.fact_inbound_delivery WHERE actual_delivery_date_key > 0 AND $__timeFilter(actual_delivery_date_key::text::date) GROUP BY 1, 2 ORDER BY 1"
       }
      ],
      "options": {
@@ -1122,7 +1122,7 @@
        "format": "table",
        "rawQuery": true,
        "editorMode": "code",
-       "rawSql": "SELECT c.carrier_name AS carrier, COUNT(*) AS lines, SUM(f.received_qty) AS packs, ROUND((100.0 * AVG(f.otif))::numeric, 1) AS otif_pct, ROUND(AVG(f.transit_hours)::numeric, 0) AS transit_h, ROUND((SUM(f.freight_cost_usd) / NULLIF(SUM(f.shipped_qty), 0))::numeric, 3) AS freight_usd_per_pack, CASE WHEN AVG(f.otif) >= 0.95 THEN '\u2714 On target' WHEN AVG(f.otif) >= 0.85 THEN '\u25b2 Watch' ELSE '\u2716 Act' END AS status FROM mart.fact_inbound_delivery f JOIN mart.dim_carrier c ON c.carrier_key = f.carrier_key WHERE $__timeFilter(to_date(f.actual_delivery_date_key::text, 'YYYYMMDD')) GROUP BY 1 ORDER BY otif_pct"
+       "rawSql": "SELECT c.carrier_name AS carrier, COUNT(*) AS lines, SUM(f.received_qty) AS packs, ROUND((100.0 * AVG(f.otif))::numeric, 1) AS otif_pct, ROUND(AVG(f.transit_hours)::numeric, 0) AS transit_h, ROUND((SUM(f.freight_cost_usd) / NULLIF(SUM(f.shipped_qty), 0))::numeric, 3) AS freight_usd_per_pack, CASE WHEN AVG(f.otif) >= 0.95 THEN '\u2714 On target' WHEN AVG(f.otif) >= 0.85 THEN '\u25b2 Watch' ELSE '\u2716 Act' END AS status FROM mart.fact_inbound_delivery f JOIN mart.dim_carrier c ON c.carrier_key = f.carrier_key WHERE $__timeFilter(f.actual_delivery_date_key::text::date) GROUP BY 1 ORDER BY otif_pct"
       }
      ],
      "options": {

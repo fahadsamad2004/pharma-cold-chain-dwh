@@ -129,9 +129,15 @@ def publish(con):
     """Full refresh of the IER tables in Postgres schema `mart` (one transaction per table).
     fact_inventory_snapshot becomes a RANGE-partitioned table with one partition per month, so the
     dashboards' 'latest snapshot' queries only touch one small partition (partition pruning)."""
+    return publish_tables(con, DIMS + FACTS + AGGS + ["dim_snapshot_date"], {PARTITIONED: "snapshot_date"})
+
+
+def publish_tables(con, tables, partitioned):
+    """Copy DuckDB tables to Postgres mart.*; tables in `partitioned` ({table: date column}) become
+    RANGE-partitioned by month. Shared by the IER (Phase 2) and EET (Phase 3) marts."""
     pg = pg_conn()
     total = 0
-    for t in DIMS + FACTS + AGGS + ["dim_snapshot_date"]:
+    for t in tables:
         cols = con.execute(f"DESCRIBE {t}").fetchall()
         ddl = ", ".join(f'"{c[0]}" {_pg_type(c[1])}' for c in cols)
         fd, path = tempfile.mkstemp(suffix=".csv")
@@ -140,21 +146,23 @@ def publish(con):
             con.execute(f"COPY (SELECT * FROM {t}) TO '{path}' (FORMAT csv, HEADER false)")
             with pg, pg.cursor() as cur:
                 cur.execute(f"DROP TABLE IF EXISTS mart.{t} CASCADE")
-                if t == PARTITIONED:
-                    cur.execute(f"CREATE TABLE mart.{t} ({ddl}) PARTITION BY RANGE (snapshot_date)")
-                    months = con.execute("""SELECT DISTINCT CAST(date_trunc('month', snapshot_date) AS DATE)
-                                            FROM fact_inventory_snapshot ORDER BY 1""").fetchall()
+                if t in partitioned:
+                    pcol = partitioned[t]
+                    cur.execute(f"CREATE TABLE mart.{t} ({ddl}) PARTITION BY RANGE ({pcol})")
+                    months = con.execute(f"""SELECT DISTINCT CAST(date_trunc('month', {pcol}) AS DATE)
+                                             FROM {t} WHERE {pcol} IS NOT NULL ORDER BY 1""").fetchall()
                     for (m,) in months:
                         name = f"{t}_{m.strftime('%Y_%m')}"
                         cur.execute(f"""CREATE TABLE mart.{name} PARTITION OF mart.{t}
                                         FOR VALUES FROM ('{m}') TO ('{m}'::date + interval '1 month')""")
-                    cur.execute(f"CREATE INDEX ON mart.{t} (snapshot_date, warehouse_key)")
+                    cur.execute(f"CREATE INDEX ON mart.{t} ({pcol})")
                 else:
                     cur.execute(f"CREATE TABLE mart.{t} ({ddl})")
                 with open(path) as fh:
                     cur.copy_expert(f"COPY mart.{t} FROM STDIN WITH (FORMAT csv)", fh)
-                if t.startswith("agg_") and "snapshot_date" in [c[0] for c in cols]:
-                    cur.execute(f"CREATE INDEX ON mart.{t} (snapshot_date)")
+                for dcol in ("snapshot_date", "event_date"):
+                    if t.startswith(("agg_", "fact_thermal")) and dcol in [c[0] for c in cols]:
+                        cur.execute(f"CREATE INDEX ON mart.{t} ({dcol})")
                 cur.execute(f"SELECT count(*) FROM mart.{t}")
                 total += cur.fetchone()[0]
         finally:

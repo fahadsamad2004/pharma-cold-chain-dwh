@@ -153,10 +153,10 @@ stock = ier_dashboard("ier-stock", "IER 1 - Warehouse Stockout vs Overstock Moni
         timeseries("Replenishment supply per month: packs released by plants vs received by warehouses",
                    "SELECT date_trunc('month', to_date(release_date_key::text, 'YYYYMMDD'))::timestamp AS time, 'released by plants' AS metric, "
                    "SUM(released_qty) AS packs FROM mart.fact_manufacturing_batch WHERE release_date_key > 0 "
-                   "AND $__timeFilter(to_date(release_date_key::text, 'YYYYMMDD')) GROUP BY 1, 2 "
+                   "AND $__timeFilter(release_date_key::text::date) GROUP BY 1, 2 "
                    "UNION ALL SELECT date_trunc('month', to_date(actual_delivery_date_key::text, 'YYYYMMDD'))::timestamp, 'received by warehouses', "
                    "SUM(received_qty) FROM mart.fact_inbound_delivery WHERE actual_delivery_date_key > 0 "
-                   "AND $__timeFilter(to_date(actual_delivery_date_key::text, 'YYYYMMDD')) GROUP BY 1, 2 ORDER BY 1",
+                   "AND $__timeFilter(actual_delivery_date_key::text::date) GROUP BY 1, 2 ORDER BY 1",
                    (12, 32, 12, 8), unit="short", style="bars", colors={"released by plants": BLUE, "received by warehouses": GREY},
                    desc="From fact_manufacturing_batch and fact_inbound_delivery: is supply keeping up with what warehouses ship?"),
         status_table("Inbound deliveries by carrier (selected period)",
@@ -165,7 +165,7 @@ stock = ier_dashboard("ier-stock", "IER 1 - Warehouse Stockout vs Overstock Moni
                      "ROUND((SUM(f.freight_cost_usd) / NULLIF(SUM(f.shipped_qty), 0))::numeric, 3) AS freight_usd_per_pack, "
                      f"CASE WHEN AVG(f.otif) >= 0.95 THEN '{OK}' WHEN AVG(f.otif) >= 0.85 THEN '{WATCH}' ELSE '{ACT}' END AS status "
                      "FROM mart.fact_inbound_delivery f JOIN mart.dim_carrier c ON c.carrier_key = f.carrier_key "
-                     "WHERE $__timeFilter(to_date(f.actual_delivery_date_key::text, 'YYYYMMDD')) GROUP BY 1 ORDER BY otif_pct",
+                     "WHERE $__timeFilter(f.actual_delivery_date_key::text::date) GROUP BY 1 ORDER BY otif_pct",
                      (0, 40, 12, 8), desc="OTIF target >= 95% (proposed). Late inbound deliveries are a cause of stockouts."),
         table("Full stock position (latest day, every active line)",
               f"SELECT warehouse_name AS warehouse, generic_name AS medicine, disease_category AS disease, cold_chain_flag AS cold, on_hand, "

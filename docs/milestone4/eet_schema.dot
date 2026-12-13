@@ -1,0 +1,31 @@
+digraph E { graph [rankdir=LR, fontname="Helvetica", fontsize=11, nodesep=0.25, ranksep=0.8, label="EET data mart (Phase 3): 3 facts on conformed dimensions of Phases 1-2 + 3 new dimensions (fact constellation)", labelloc=t];
+node [shape=plaintext, fontname="Helvetica", fontsize=9]; edge [color="#7a869a", arrowsize=0.6, fontname="Helvetica", fontsize=9];
+fact_iot_reading [label=<<table border="0" cellborder="1" cellspacing="0" cellpadding="3" bgcolor="#fde2c8"><tr><td bgcolor="#f29d4b"><b>fact_iot_reading</b><br/>transaction: one sensor reading<br/>partitioned by event_date</td></tr><tr><td align="left">event_date_key, event_hour, device_key, warehouse_key,<br/>zone_key, vehicle_key, alert_key (FKs)<br/>sensor_reading_id (degenerate)<br/>temperature, humidity, shock, battery, latency<br/>device limits vs PRODUCT limits (strictest medicine present)<br/>temp / humidity / product breach, exposure_min</td></tr></table>>];
+fact_thermal_exposure_hourly [label=<<table border="0" cellborder="1" cellspacing="0" cellpadding="3" bgcolor="#fde2c8"><tr><td bgcolor="#f29d4b"><b>fact_thermal_exposure_hourly</b><br/>periodic: device x hour</td></tr><tr><td align="left">readings, min/avg/max temp, breach readings<br/>exposure_min, degree_minutes, door opens,<br/>shock events, critical alerts, late readings</td></tr></table>>];
+fact_lot_trace [label=<<table border="0" cellborder="1" cellspacing="0" cellpadding="3" bgcolor="#fde2c8"><tr><td bgcolor="#f29d4b"><b>fact_lot_trace</b><br/>accumulating snapshot: warehouse lot</td></tr><tr><td align="left">batch_key, medicine_key, warehouse_key, zone_key, vehicle_key<br/>release / dispatch / delivery / first+last snapshot / sale dates<br/>received, dispatched, sold, expired, on-hand packs, pharmacies<br/>transit + storage exposure minutes, shocks, trace-link flags</td></tr></table>>];
+dim_device [label=<<table border="0" cellborder="1" cellspacing="0" cellpadding="3" bgcolor="#e3f4df"><tr><td bgcolor="#8fcf80"><b>dim_device</b><br/>new (SCD1)</td></tr><tr><td align="left">device_id, device_type, asset_type,<br/>source stream, zone / shipment, interval</td></tr></table>>];
+dim_vehicle [label=<<table border="0" cellborder="1" cellspacing="0" cellpadding="3" bgcolor="#e3f4df"><tr><td bgcolor="#8fcf80"><b>dim_vehicle</b><br/>new: shipment conveyance</td></tr><tr><td align="left">shipment_id, SSCC, carrier, mode, lane,<br/>cold-chain flag, dispatch / delivery</td></tr></table>>];
+dim_alert_status [label=<<table border="0" cellborder="1" cellspacing="0" cellpadding="3" bgcolor="#e3f4df"><tr><td bgcolor="#8fcf80"><b>dim_alert_status</b><br/>new (junk)</td></tr><tr><td align="left">severity, temp / humidity / threshold breach,<br/>door open, reading quality, late arrival</td></tr></table>>];
+dim_date [label=<<table border="0" cellborder="1" cellspacing="0" cellpadding="3" bgcolor="#dbe8ff"><tr><td bgcolor="#7aa7f0"><b>dim_date</b><br/>conformed (Phase 1)</td></tr><tr><td align="left">date_key, year &gt; month &gt; day (+ event_hour in fact)</td></tr></table>>];
+dim_medicine [label=<<table border="0" cellborder="1" cellspacing="0" cellpadding="3" bgcolor="#dbe8ff"><tr><td bgcolor="#7aa7f0"><b>dim_medicine</b><br/>conformed SCD2 (Phase 1)</td></tr><tr><td align="left">storage_min/max_temp_c, max_humidity_pct, cold_chain_flag</td></tr></table>>];
+dim_storage_zone [label=<<table border="0" cellborder="1" cellspacing="0" cellpadding="3" bgcolor="#dbe8ff"><tr><td bgcolor="#7aa7f0"><b>dim_storage_zone</b><br/>conformed (Phase 2), extended</td></tr><tr><td align="left">+ cold rooms WH001-WH005 (loggers, no stock)</td></tr></table>>];
+dim_warehouse [label=<<table border="0" cellborder="1" cellspacing="0" cellpadding="3" bgcolor="#dbe8ff"><tr><td bgcolor="#7aa7f0"><b>dim_warehouse</b><br/>conformed (Phase 2)</td></tr><tr><td align="left">warehouse, region, capacity</td></tr></table>>];
+dim_batch [label=<<table border="0" cellborder="1" cellspacing="0" cellpadding="3" bgcolor="#dbe8ff"><tr><td bgcolor="#7aa7f0"><b>dim_batch</b><br/>conformed (Phase 2)</td></tr><tr><td align="left">batch, release, expiry, plant</td></tr></table>>];
+p2 [label=<<table border="0" cellborder="1" cellspacing="0" cellpadding="3" bgcolor="#f1f1f1"><tr><td bgcolor="#bbbbbb"><b>Phase 2 / Phase 1 facts</b><br/>read for traceability</td></tr><tr><td align="left">fact_inbound_delivery (shipment lines, OTIF, freight)<br/>fact_inventory_snapshot (lot x day: zone, stock)<br/>fact_sales (lot -&gt; pharmacy)</td></tr></table>>];
+{rank=same; dim_device; dim_vehicle; dim_alert_status}
+{rank=same; fact_iot_reading; fact_thermal_exposure_hourly; fact_lot_trace}
+{rank=same; dim_date; dim_medicine; dim_storage_zone; dim_warehouse; dim_batch}
+dim_device -> fact_iot_reading;
+dim_vehicle -> fact_iot_reading;
+dim_alert_status -> fact_iot_reading;
+fact_iot_reading -> dim_date [dir=back];
+fact_iot_reading -> dim_storage_zone [dir=back];
+fact_iot_reading -> dim_warehouse [dir=back];
+fact_thermal_exposure_hourly -> dim_date [dir=back];
+fact_thermal_exposure_hourly -> dim_storage_zone [dir=back];
+fact_lot_trace -> dim_batch [dir=back];
+fact_lot_trace -> dim_medicine [dir=back];
+fact_lot_trace -> dim_warehouse [dir=back];
+fact_lot_trace -> dim_storage_zone [dir=back];
+dim_vehicle -> fact_lot_trace; fact_iot_reading -> fact_thermal_exposure_hourly [style=dashed, label="aggregated"]; p2 -> fact_lot_trace [style=dashed]; p2 -> fact_iot_reading [style=dashed, label="product limits"]; 
+}

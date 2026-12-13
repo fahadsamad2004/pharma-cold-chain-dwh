@@ -16,6 +16,12 @@ ier-refresh1: ## IER refresh 1 (January 2026)
 	docker compose exec airflow-scheduler airflow dags trigger p2_generate_ier -c '{"refresh_no": 1}'
 ier-refresh2: ## IER refresh 2 (February 2026)
 	docker compose exec airflow-scheduler airflow dags trigger p2_generate_ier -c '{"refresh_no": 2}'
+seed-eet:  ## drop the Phase-3 IoT history file into the landing folder (needs the IER mart first)
+	cp data/raw/07_iot_streaming_data.csv data/landing/
+eet-refresh1: ## EET refresh 1 (January 2026) - streamed by p3_iot_microbatch every minute
+	docker compose exec airflow-scheduler airflow dags trigger p3_generate_eet -c '{"refresh_no": 1}'
+eet-refresh2: ## EET refresh 2 (February 2026)
+	docker compose exec airflow-scheduler airflow dags trigger p3_generate_eet -c '{"refresh_no": 2}'
 logs:      ## follow watcher + API logs
 	docker compose logs -f watcher ingest-api
 verify:    ## print reconciliation numbers (staging vs warehouse)

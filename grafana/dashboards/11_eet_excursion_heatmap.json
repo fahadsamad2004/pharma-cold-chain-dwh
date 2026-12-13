@@ -1,0 +1,1307 @@
+{
+ "uid": "eet-excursions",
+ "title": "EET 1 - Live Temperature & Humidity Excursion Heatmap",
+ "description": "Phase 3 EET BI 1: live temperature and humidity excursion heatmap for warehouse zones and in-transit loads.",
+ "tags": [
+  "pharma-eet"
+ ],
+ "timezone": "browser",
+ "schemaVersion": 39,
+ "version": 4,
+ "refresh": "1m",
+ "time": {
+  "from": "2025-12-01T00:00:00.000Z",
+  "to": "2026-02-28T23:59:59.000Z"
+ },
+ "style": "dark",
+ "editable": true,
+ "graphTooltip": 1,
+ "panels": [
+  {
+   "id": 1,
+   "type": "text",
+   "title": "",
+   "gridPos": {
+    "x": 0,
+    "y": 0,
+    "w": 16,
+    "h": 4
+   },
+   "options": {
+    "mode": "markdown",
+    "content": "### Which warehouse zones and in-transit loads are outside the allowed temperature / humidity range - and was product there?\n**Decision:** which zone or shipment to fix now and which lots to quarantine for QA review.  \n**For:** cold-chain / QA manager and warehouse supervisors (operational dashboard: monitor, act). Every reading is checked against the limits of the medicines that were really in the zone or on the truck."
+   },
+   "transparent": true,
+   "description": "Filters apply to every panel. KPI tiles show the latest month of the selected period. The latest month can be partial while a refresh is running. Targets are proposed course assumptions (see the scorecard)."
+  },
+  {
+   "id": 2,
+   "type": "stat",
+   "title": "Data through",
+   "description": "Event time of the latest warehouse-zone reading in the published EET mart (UTC).",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "pharma-pg"
+   },
+   "gridPos": {
+    "x": 16,
+    "y": 0,
+    "w": 4,
+    "h": 4
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT to_char(MAX(event_ts), 'DD Mon YYYY HH24:MI') AS \"data through\" FROM mart.fact_iot_reading WHERE zone_key <> -1"
+    }
+   ],
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "/.*/",
+     "values": false
+    },
+    "colorMode": "none",
+    "graphMode": "none",
+    "textMode": "value",
+    "justifyMode": "center",
+    "orientation": "auto",
+    "wideLayout": false
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "fixed",
+      "fixedColor": "#9fa7b3"
+     }
+    },
+    "overrides": []
+   }
+  },
+  {
+   "id": 3,
+   "type": "stat",
+   "title": "Pipeline last run",
+   "description": "Start of the latest p3_eet_transform run (server time). It runs after every IoT micro-batch.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "pharma-pg"
+   },
+   "gridPos": {
+    "x": 20,
+    "y": 0,
+    "w": 4,
+    "h": 4
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT to_char(MAX(started_at), 'DD Mon HH24:MI') AS \"last run\" FROM ops.etl_step_log WHERE dag_id = 'p3_eet_transform'"
+    }
+   ],
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "/.*/",
+     "values": false
+    },
+    "colorMode": "none",
+    "graphMode": "none",
+    "textMode": "value",
+    "justifyMode": "center",
+    "orientation": "auto",
+    "wideLayout": false
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "fixed",
+      "fixedColor": "#9fa7b3"
+     }
+    },
+    "overrides": []
+   }
+  },
+  {
+   "id": 4,
+   "type": "stat",
+   "title": "Product exposure hours (goal 0)",
+   "description": "Definition: minutes during which a reading was outside the strictest limits of the medicines present (a zone reading covers 180 min, a transit reading 30 min) / 60. Unit: hours; grain: device x hour; tile = SUM over the selected period. Target 0 (watch > 0, act >= 24 h). Exclusions: breaches in empty zones. Owner: QA; every micro-batch.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "pharma-pg"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 4,
+    "w": 6,
+    "h": 6
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "format": "time_series",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT date_trunc('day', h.hour_ts) AS time, ROUND(SUM(h.exposure_min) / 60.0, 1) AS hours FROM mart.fact_thermal_exposure_hourly h JOIN mart.dim_storage_zone z ON z.zone_key = h.zone_key JOIN mart.dim_warehouse w ON w.warehouse_key = h.warehouse_key WHERE $__timeFilter(h.hour_ts) AND h.zone_key <> -1 AND w.warehouse_name IN ($wh) AND z.zone_type IN ($ztype) GROUP BY 1 ORDER BY 1"
+    }
+   ],
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "sum"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "area",
+    "textMode": "value",
+    "justifyMode": "auto",
+    "orientation": "auto",
+    "wideLayout": false
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "#73BF69",
+        "value": null
+       },
+       {
+        "color": "#FF9830",
+        "value": 0.1
+       },
+       {
+        "color": "#F2495C",
+        "value": 24
+       }
+      ]
+     },
+     "unit": "h",
+     "decimals": 0
+    },
+    "overrides": []
+   }
+  },
+  {
+   "id": 5,
+   "type": "stat",
+   "title": "Device breaches with no product present",
+   "description": "Definition: readings outside the logger's range in a zone that held no stock that day. Count, sum over the period. Context: these alerts need a facility fix but no product action.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "pharma-pg"
+   },
+   "gridPos": {
+    "x": 6,
+    "y": 4,
+    "w": 6,
+    "h": 6
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "format": "time_series",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT date_trunc('day', h.hour_ts) AS time, SUM(h.temp_breach_readings + h.humidity_breach_readings - h.product_breach_readings) AS readings FROM mart.fact_thermal_exposure_hourly h JOIN mart.dim_storage_zone z ON z.zone_key = h.zone_key JOIN mart.dim_warehouse w ON w.warehouse_key = h.warehouse_key WHERE $__timeFilter(h.hour_ts) AND h.zone_key <> -1 AND w.warehouse_name IN ($wh) AND z.zone_type IN ($ztype) GROUP BY 1 ORDER BY 1"
+    }
+   ],
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "sum"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "area",
+    "textMode": "value",
+    "justifyMode": "auto",
+    "orientation": "auto",
+    "wideLayout": false
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "#5794F2",
+        "value": null
+       }
+      ]
+     },
+     "unit": "short"
+    },
+    "overrides": []
+   }
+  },
+  {
+   "id": 6,
+   "type": "stat",
+   "title": "Stock in IoT-monitored zones (goal 100%)",
+   "description": "Definition: packs on hand stored in a zone that has an IoT logger / all packs on hand x 100. Latest day. Target 100 (act < 80). Loggers only cover zones 01-02 of each warehouse; stock is spread over zones 01-12.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "pharma-pg"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 4,
+    "w": 6,
+    "h": 6
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "format": "time_series",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT s.snapshot_date::timestamp AS time, ROUND((100.0 * SUM(s.closing_qty) FILTER (WHERE d.zid IS NOT NULL) / NULLIF(SUM(s.closing_qty), 0))::numeric, 1) AS pct FROM mart.fact_inventory_snapshot s JOIN mart.dim_storage_zone z ON z.zone_key = s.zone_key JOIN mart.dim_warehouse w ON w.warehouse_key = s.warehouse_key LEFT JOIN (SELECT DISTINCT storage_zone_id AS zid FROM mart.dim_device WHERE asset_type = 'WarehouseZone') d ON d.zid = z.storage_zone_id WHERE $__timeFilter(s.snapshot_date) AND w.warehouse_name IN ($wh) AND z.zone_type IN ($ztype) AND s.snapshot_date <= (SELECT MAX(event_date) FROM mart.fact_iot_reading WHERE zone_key <> -1) GROUP BY 1 ORDER BY 1"
+    }
+   ],
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "area",
+    "textMode": "value",
+    "justifyMode": "auto",
+    "orientation": "auto",
+    "wideLayout": false
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "#F2495C",
+        "value": null
+       },
+       {
+        "color": "#FF9830",
+        "value": 80
+       },
+       {
+        "color": "#73BF69",
+        "value": 100
+       }
+      ]
+     },
+     "unit": "percent",
+     "decimals": 1
+    },
+    "overrides": []
+   }
+  },
+  {
+   "id": 7,
+   "type": "stat",
+   "title": "Late-arriving readings (goal <= 2%)",
+   "description": "Definition: readings that reached the gateway more than 300 s after the event (LateArrivalFlag) / all readings. Per day; tile = latest day. Target <= 2% (act > 5%). A trust indicator: late readings mean a 'live' view is behind.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "pharma-pg"
+   },
+   "gridPos": {
+    "x": 18,
+    "y": 4,
+    "w": 6,
+    "h": 6
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "format": "time_series",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT date_trunc('day', h.hour_ts) AS time, ROUND((100.0 * SUM(h.late_readings) / NULLIF(SUM(h.readings), 0))::numeric, 2) AS pct FROM mart.fact_thermal_exposure_hourly h JOIN mart.dim_storage_zone z ON z.zone_key = h.zone_key JOIN mart.dim_warehouse w ON w.warehouse_key = h.warehouse_key WHERE $__timeFilter(h.hour_ts) AND h.zone_key <> -1 AND w.warehouse_name IN ($wh) AND z.zone_type IN ($ztype) GROUP BY 1 ORDER BY 1"
+    }
+   ],
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "area",
+    "textMode": "value",
+    "justifyMode": "auto",
+    "orientation": "auto",
+    "wideLayout": false
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "#73BF69",
+        "value": null
+       },
+       {
+        "color": "#FF9830",
+        "value": 2
+       },
+       {
+        "color": "#F2495C",
+        "value": 5
+       }
+      ]
+     },
+     "unit": "percent",
+     "decimals": 2
+    },
+    "overrides": []
+   }
+  },
+  {
+   "id": 8,
+   "type": "row",
+   "title": "Where and when were zones out of range?",
+   "collapsed": false,
+   "panels": [],
+   "gridPos": {
+    "x": 0,
+    "y": 10,
+    "w": 24,
+    "h": 1
+   }
+  },
+  {
+   "id": 9,
+   "type": "status-history",
+   "title": "Heatmap: warehouse zone x day (red = product exposed, orange = breach in an empty zone)",
+   "description": "One row per monitored zone, one cell per day. The legend names the three states; hover for the zone and day. Most orange cells are cold rooms at WH001-WH005, which never hold stock (all 2-8 C stock is at WH006).",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "pharma-pg"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 11,
+    "w": 15,
+    "h": 12
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "format": "time_series",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT date_trunc('day', h.hour_ts) AS time, z.storage_zone_id AS metric, MAX(CASE WHEN h.product_breach_readings > 0 THEN 2 WHEN h.temp_breach_readings + h.humidity_breach_readings > 0 THEN 1 ELSE 0 END) AS state FROM mart.fact_thermal_exposure_hourly h JOIN mart.dim_storage_zone z ON z.zone_key = h.zone_key JOIN mart.dim_warehouse w ON w.warehouse_key = h.warehouse_key WHERE $__timeFilter(h.hour_ts) AND h.zone_key <> -1 AND w.warehouse_name IN ($wh) AND z.zone_type IN ($ztype) GROUP BY 1, 2 ORDER BY 1, 2"
+    }
+   ],
+   "options": {
+    "showValue": "never",
+    "rowHeight": 0.85,
+    "colWidth": 0.95,
+    "legend": {
+     "showLegend": true,
+     "displayMode": "list",
+     "placement": "bottom"
+    },
+    "tooltip": {
+     "mode": "single"
+    }
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "fixed",
+      "fixedColor": "#73BF69"
+     },
+     "mappings": [
+      {
+       "type": "value",
+       "options": {
+        "0": {
+         "text": "In range",
+         "color": "#73BF69",
+         "index": 0
+        },
+        "1": {
+         "text": "Breach, no product",
+         "color": "#FF9830",
+         "index": 1
+        },
+        "2": {
+         "text": "Product exposed",
+         "color": "#F2495C",
+         "index": 2
+        }
+       }
+      }
+     ],
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "#73BF69",
+        "value": null
+       },
+       {
+        "color": "#FF9830",
+        "value": 1
+       },
+       {
+        "color": "#F2495C",
+        "value": 2
+       }
+      ]
+     },
+     "custom": {
+      "lineWidth": 0,
+      "fillOpacity": 85
+     }
+    },
+    "overrides": []
+   }
+  },
+  {
+   "id": 10,
+   "type": "status-history",
+   "title": "In transit: carrier x day (red = temperature outside product limits, orange = shock >= 2.5 g)",
+   "description": "Loads on the road, one row per carrier. Days without a moving shipment are empty. Warehouse filters do not apply (a truck is not in a warehouse zone).",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "pharma-pg"
+   },
+   "gridPos": {
+    "x": 15,
+    "y": 11,
+    "w": 9,
+    "h": 12
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "format": "time_series",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT date_trunc('day', h.hour_ts) AS time, v.carrier_name AS metric, MAX(CASE WHEN h.product_breach_readings > 0 THEN 2 WHEN h.shock_events > 0 THEN 1 ELSE 0 END) AS state FROM mart.fact_thermal_exposure_hourly h JOIN mart.dim_vehicle v ON v.vehicle_key = h.vehicle_key WHERE $__timeFilter(h.hour_ts) AND h.vehicle_key <> -1 GROUP BY 1, 2 ORDER BY 1, 2"
+    }
+   ],
+   "options": {
+    "showValue": "never",
+    "rowHeight": 0.85,
+    "colWidth": 0.95,
+    "legend": {
+     "showLegend": true,
+     "displayMode": "list",
+     "placement": "bottom"
+    },
+    "tooltip": {
+     "mode": "single"
+    }
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "fixed",
+      "fixedColor": "#73BF69"
+     },
+     "mappings": [
+      {
+       "type": "value",
+       "options": {
+        "0": {
+         "text": "In range",
+         "color": "#73BF69",
+         "index": 0
+        },
+        "1": {
+         "text": "Shock event",
+         "color": "#FF9830",
+         "index": 1
+        },
+        "2": {
+         "text": "Temperature excursion",
+         "color": "#F2495C",
+         "index": 2
+        }
+       }
+      }
+     ],
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "#73BF69",
+        "value": null
+       },
+       {
+        "color": "#FF9830",
+        "value": 1
+       },
+       {
+        "color": "#F2495C",
+        "value": 2
+       }
+      ]
+     },
+     "custom": {
+      "lineWidth": 0,
+      "fillOpacity": 85
+     }
+    },
+    "overrides": []
+   }
+  },
+  {
+   "id": 11,
+   "type": "row",
+   "title": "What do we do now?",
+   "collapsed": false,
+   "panels": [],
+   "gridPos": {
+    "x": 0,
+    "y": 23,
+    "w": 24,
+    "h": 1
+   }
+  },
+  {
+   "id": 12,
+   "type": "table",
+   "title": "Act first: zone-days with product exposed (latest 14 days of data)",
+   "description": "Every zone-day where stock was present while the reading was outside the medicines' limits. Action: put the lots of that zone on QA hold (EET 3 lists them) and check the cooling unit.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "pharma-pg"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 24,
+    "w": 14,
+    "h": 10
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT to_char(h.event_date, 'YYYY-MM-DD') AS day, w.warehouse_name AS warehouse, z.storage_zone_id AS zone, SUM(h.product_breach_readings) AS readings_out, MAX(h.max_temp_c) AS max_temp_c, ROUND(SUM(h.exposure_min) / 60.0, 1) AS hours_exposed, MAX(h.product_packs) AS packs_present, CASE WHEN SUM(h.exposure_min) >= 180 THEN '\u2716 Quarantine & QA review' ELSE '\u25b2 Breach, no product' END AS status FROM mart.fact_thermal_exposure_hourly h JOIN mart.dim_storage_zone z ON z.zone_key = h.zone_key JOIN mart.dim_warehouse w ON w.warehouse_key = h.warehouse_key WHERE $__timeFilter(h.hour_ts) AND h.zone_key <> -1 AND w.warehouse_name IN ($wh) AND z.zone_type IN ($ztype) AND h.product_breach_readings > 0 AND h.event_date > (SELECT MAX(event_date) - 14 FROM mart.fact_thermal_exposure_hourly WHERE $__timeFilter(hour_ts) AND zone_key <> -1) GROUP BY 1, 2, 3 ORDER BY 1 DESC, 6 DESC LIMIT 15"
+    }
+   ],
+   "options": {
+    "showHeader": true,
+    "cellHeight": "sm"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "align": "auto",
+      "cellOptions": {
+       "type": "auto"
+      },
+      "minWidth": 60
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "status"
+      },
+      "properties": [
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "color-text"
+        }
+       },
+       {
+        "id": "mappings",
+        "value": [
+         {
+          "type": "value",
+          "options": {
+           "\u2714 On target": {
+            "color": "#73BF69",
+            "text": "\u2714 On target"
+           },
+           "\u25b2 Watch": {
+            "color": "#FF9830",
+            "text": "\u25b2 Watch"
+           },
+           "\u2716 Act": {
+            "color": "#F2495C",
+            "text": "\u2716 Act"
+           },
+           "No target": {
+            "color": "#9fa7b3",
+            "text": "No target"
+           },
+           "Review": {
+            "color": "#FF9830",
+            "text": "Review"
+           },
+           "Review (cold chain)": {
+            "color": "#F2495C",
+            "text": "Review (cold chain)"
+           },
+           "Unknown flag": {
+            "color": "#B877D9",
+            "text": "Unknown flag"
+           },
+           "\u2716 Product exposed": {
+            "color": "#F2495C",
+            "text": "\u2716 Product exposed"
+           },
+           "\u25b2 Breach, no product": {
+            "color": "#FF9830",
+            "text": "\u25b2 Breach, no product"
+           },
+           "\u2714 In range": {
+            "color": "#73BF69",
+            "text": "\u2714 In range"
+           },
+           "\u2716 Quarantine & QA review": {
+            "color": "#F2495C",
+            "text": "\u2716 Quarantine & QA review"
+           },
+           "\u25b2 Recall check (sold)": {
+            "color": "#FF9830",
+            "text": "\u25b2 Recall check (sold)"
+           },
+           "\u25b2 Inspect (shock)": {
+            "color": "#FF9830",
+            "text": "\u25b2 Inspect (shock)"
+           },
+           "\u2714 No action": {
+            "color": "#73BF69",
+            "text": "\u2714 No action"
+           },
+           "\u2716 Shift volume": {
+            "color": "#F2495C",
+            "text": "\u2716 Shift volume"
+           },
+           "\u25b2 Renegotiate": {
+            "color": "#FF9830",
+            "text": "\u25b2 Renegotiate"
+           }
+          }
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": 13,
+   "type": "table",
+   "title": "Scorecard per warehouse (selected period)",
+   "description": "Status: 0 h exposure on target, under 24 h watch, 24 h or more act (proposed).",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "pharma-pg"
+   },
+   "gridPos": {
+    "x": 14,
+    "y": 24,
+    "w": 10,
+    "h": 10
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT w.warehouse_name AS warehouse, SUM(h.readings) AS readings, SUM(h.temp_breach_readings + h.humidity_breach_readings) AS device_breaches, SUM(h.product_breach_readings) AS product_breaches, ROUND(SUM(h.exposure_min) / 60.0, 1) AS exposure_h, SUM(h.critical_alerts) AS critical, CASE WHEN SUM(h.exposure_min) = 0 THEN '\u2714 On target' WHEN SUM(h.exposure_min) < 1440 THEN '\u25b2 Watch' ELSE '\u2716 Act' END AS status FROM mart.fact_thermal_exposure_hourly h JOIN mart.dim_storage_zone z ON z.zone_key = h.zone_key JOIN mart.dim_warehouse w ON w.warehouse_key = h.warehouse_key WHERE $__timeFilter(h.hour_ts) AND h.zone_key <> -1 AND w.warehouse_name IN ($wh) AND z.zone_type IN ($ztype) GROUP BY 1 ORDER BY 5 DESC"
+    }
+   ],
+   "options": {
+    "showHeader": true,
+    "cellHeight": "sm"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "align": "auto",
+      "cellOptions": {
+       "type": "auto"
+      },
+      "minWidth": 60
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "status"
+      },
+      "properties": [
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "color-text"
+        }
+       },
+       {
+        "id": "mappings",
+        "value": [
+         {
+          "type": "value",
+          "options": {
+           "\u2714 On target": {
+            "color": "#73BF69",
+            "text": "\u2714 On target"
+           },
+           "\u25b2 Watch": {
+            "color": "#FF9830",
+            "text": "\u25b2 Watch"
+           },
+           "\u2716 Act": {
+            "color": "#F2495C",
+            "text": "\u2716 Act"
+           },
+           "No target": {
+            "color": "#9fa7b3",
+            "text": "No target"
+           },
+           "Review": {
+            "color": "#FF9830",
+            "text": "Review"
+           },
+           "Review (cold chain)": {
+            "color": "#F2495C",
+            "text": "Review (cold chain)"
+           },
+           "Unknown flag": {
+            "color": "#B877D9",
+            "text": "Unknown flag"
+           },
+           "\u2716 Product exposed": {
+            "color": "#F2495C",
+            "text": "\u2716 Product exposed"
+           },
+           "\u25b2 Breach, no product": {
+            "color": "#FF9830",
+            "text": "\u25b2 Breach, no product"
+           },
+           "\u2714 In range": {
+            "color": "#73BF69",
+            "text": "\u2714 In range"
+           },
+           "\u2716 Quarantine & QA review": {
+            "color": "#F2495C",
+            "text": "\u2716 Quarantine & QA review"
+           },
+           "\u25b2 Recall check (sold)": {
+            "color": "#FF9830",
+            "text": "\u25b2 Recall check (sold)"
+           },
+           "\u25b2 Inspect (shock)": {
+            "color": "#FF9830",
+            "text": "\u25b2 Inspect (shock)"
+           },
+           "\u2714 No action": {
+            "color": "#73BF69",
+            "text": "\u2714 No action"
+           },
+           "\u2716 Shift volume": {
+            "color": "#F2495C",
+            "text": "\u2716 Shift volume"
+           },
+           "\u25b2 Renegotiate": {
+            "color": "#FF9830",
+            "text": "\u25b2 Renegotiate"
+           }
+          }
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": 17,
+   "type": "row",
+   "title": "Detail (one click away): latest reading per zone, temperatures and shocks",
+   "collapsed": true,
+   "panels": [
+    {
+     "id": 14,
+     "type": "table",
+     "title": "Latest reading per zone (live view)",
+     "description": "",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "gridPos": {
+      "x": 0,
+      "y": 35,
+      "w": 12,
+      "h": 10
+     },
+     "targets": [
+      {
+       "refId": "A",
+       "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pharma-pg"
+       },
+       "format": "table",
+       "rawQuery": true,
+       "editorMode": "code",
+       "rawSql": "WITH l AS (SELECT DISTINCT ON (r.zone_key) r.zone_key, r.event_ts, r.temperature_c, r.humidity_pct, r.temp_breach, r.humidity_breach, r.product_breach, r.product_present FROM mart.fact_iot_reading r WHERE r.zone_key <> -1 AND $__timeFilter(r.event_ts) ORDER BY r.zone_key, r.event_ts DESC) SELECT w.warehouse_name AS warehouse, z.storage_zone_id AS zone, to_char(l.event_ts, 'DD Mon HH24:MI') AS at, l.temperature_c AS temp_c, l.humidity_pct AS rh_pct, CASE WHEN l.product_present = 1 THEN 'yes' ELSE 'no' END AS stock, CASE WHEN l.product_breach = 1 THEN '\u2716 Product exposed' WHEN l.temp_breach + l.humidity_breach > 0 THEN '\u25b2 Breach, no product' ELSE '\u2714 In range' END AS status FROM l JOIN mart.dim_storage_zone z ON z.zone_key = l.zone_key JOIN mart.dim_warehouse w ON w.warehouse_id = z.warehouse_id WHERE w.warehouse_name IN ($wh) AND z.zone_type IN ($ztype) ORDER BY 7 DESC, 2"
+      }
+     ],
+     "options": {
+      "showHeader": true,
+      "cellHeight": "sm"
+     },
+     "fieldConfig": {
+      "defaults": {
+       "custom": {
+        "align": "auto",
+        "cellOptions": {
+         "type": "auto"
+        },
+        "minWidth": 60
+       }
+      },
+      "overrides": [
+       {
+        "matcher": {
+         "id": "byName",
+         "options": "status"
+        },
+        "properties": [
+         {
+          "id": "custom.cellOptions",
+          "value": {
+           "type": "color-text"
+          }
+         },
+         {
+          "id": "mappings",
+          "value": [
+           {
+            "type": "value",
+            "options": {
+             "\u2714 On target": {
+              "color": "#73BF69",
+              "text": "\u2714 On target"
+             },
+             "\u25b2 Watch": {
+              "color": "#FF9830",
+              "text": "\u25b2 Watch"
+             },
+             "\u2716 Act": {
+              "color": "#F2495C",
+              "text": "\u2716 Act"
+             },
+             "No target": {
+              "color": "#9fa7b3",
+              "text": "No target"
+             },
+             "Review": {
+              "color": "#FF9830",
+              "text": "Review"
+             },
+             "Review (cold chain)": {
+              "color": "#F2495C",
+              "text": "Review (cold chain)"
+             },
+             "Unknown flag": {
+              "color": "#B877D9",
+              "text": "Unknown flag"
+             },
+             "\u2716 Product exposed": {
+              "color": "#F2495C",
+              "text": "\u2716 Product exposed"
+             },
+             "\u25b2 Breach, no product": {
+              "color": "#FF9830",
+              "text": "\u25b2 Breach, no product"
+             },
+             "\u2714 In range": {
+              "color": "#73BF69",
+              "text": "\u2714 In range"
+             },
+             "\u2716 Quarantine & QA review": {
+              "color": "#F2495C",
+              "text": "\u2716 Quarantine & QA review"
+             },
+             "\u25b2 Recall check (sold)": {
+              "color": "#FF9830",
+              "text": "\u25b2 Recall check (sold)"
+             },
+             "\u25b2 Inspect (shock)": {
+              "color": "#FF9830",
+              "text": "\u25b2 Inspect (shock)"
+             },
+             "\u2714 No action": {
+              "color": "#73BF69",
+              "text": "\u2714 No action"
+             },
+             "\u2716 Shift volume": {
+              "color": "#F2495C",
+              "text": "\u2716 Shift volume"
+             },
+             "\u25b2 Renegotiate": {
+              "color": "#FF9830",
+              "text": "\u25b2 Renegotiate"
+             }
+            }
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "id": 15,
+     "type": "timeseries",
+     "title": "Daily max temperature by zone type and warehouse (degrees C)",
+     "description": "",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "gridPos": {
+      "x": 12,
+      "y": 35,
+      "w": 12,
+      "h": 10
+     },
+     "targets": [
+      {
+       "refId": "A",
+       "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pharma-pg"
+       },
+       "format": "time_series",
+       "rawQuery": true,
+       "editorMode": "code",
+       "rawSql": "SELECT date_trunc('day', h.hour_ts) AS time, w.region || ' ' || CASE WHEN z.zone_type LIKE 'Cold%' THEN 'cold' ELSE 'ambient' END AS metric, MAX(h.max_temp_c) AS temp FROM mart.fact_thermal_exposure_hourly h JOIN mart.dim_storage_zone z ON z.zone_key = h.zone_key JOIN mart.dim_warehouse w ON w.warehouse_key = h.warehouse_key WHERE $__timeFilter(h.hour_ts) AND h.zone_key <> -1 AND w.warehouse_name IN ($wh) AND z.zone_type IN ($ztype) GROUP BY 1, 2 ORDER BY 1"
+      }
+     ],
+     "options": {
+      "legend": {
+       "displayMode": "list",
+       "placement": "bottom",
+       "showLegend": true
+      },
+      "tooltip": {
+       "mode": "multi",
+       "sort": "desc"
+      }
+     },
+     "fieldConfig": {
+      "defaults": {
+       "color": {
+        "mode": "palette-classic"
+       },
+       "custom": {
+        "drawStyle": "line",
+        "lineWidth": 2,
+        "fillOpacity": 0,
+        "gradientMode": "none",
+        "lineInterpolation": "smooth",
+        "showPoints": "auto",
+        "spanNulls": true,
+        "stacking": {
+         "mode": "none",
+         "group": "A"
+        }
+       },
+       "unit": "celsius"
+      },
+      "overrides": []
+     }
+    },
+    {
+     "id": 16,
+     "type": "table",
+     "title": "Shock events in transit (selected period)",
+     "description": "Critical >= 3.5 g (rule found in the data): inspect the packs of those shipments at receipt.",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "gridPos": {
+      "x": 0,
+      "y": 45,
+      "w": 24,
+      "h": 8
+     },
+     "targets": [
+      {
+       "refId": "A",
+       "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pharma-pg"
+       },
+       "format": "table",
+       "rawQuery": true,
+       "editorMode": "code",
+       "rawSql": "SELECT v.shipment_id, v.carrier_name AS carrier, v.transport_mode AS mode, v.lane, SUM(h.shock_events) AS shocks, MAX(h.max_shock_g) AS max_g, CASE WHEN MAX(h.max_shock_g) >= 3.5 THEN '\u2716 Act' ELSE '\u25b2 Watch' END AS status FROM mart.fact_thermal_exposure_hourly h JOIN mart.dim_vehicle v ON v.vehicle_key = h.vehicle_key WHERE $__timeFilter(h.hour_ts) AND h.shock_events > 0 GROUP BY 1, 2, 3, 4 ORDER BY 6 DESC LIMIT 15"
+      }
+     ],
+     "options": {
+      "showHeader": true,
+      "cellHeight": "sm"
+     },
+     "fieldConfig": {
+      "defaults": {
+       "custom": {
+        "align": "auto",
+        "cellOptions": {
+         "type": "auto"
+        },
+        "minWidth": 60
+       }
+      },
+      "overrides": [
+       {
+        "matcher": {
+         "id": "byName",
+         "options": "status"
+        },
+        "properties": [
+         {
+          "id": "custom.cellOptions",
+          "value": {
+           "type": "color-text"
+          }
+         },
+         {
+          "id": "mappings",
+          "value": [
+           {
+            "type": "value",
+            "options": {
+             "\u2714 On target": {
+              "color": "#73BF69",
+              "text": "\u2714 On target"
+             },
+             "\u25b2 Watch": {
+              "color": "#FF9830",
+              "text": "\u25b2 Watch"
+             },
+             "\u2716 Act": {
+              "color": "#F2495C",
+              "text": "\u2716 Act"
+             },
+             "No target": {
+              "color": "#9fa7b3",
+              "text": "No target"
+             },
+             "Review": {
+              "color": "#FF9830",
+              "text": "Review"
+             },
+             "Review (cold chain)": {
+              "color": "#F2495C",
+              "text": "Review (cold chain)"
+             },
+             "Unknown flag": {
+              "color": "#B877D9",
+              "text": "Unknown flag"
+             },
+             "\u2716 Product exposed": {
+              "color": "#F2495C",
+              "text": "\u2716 Product exposed"
+             },
+             "\u25b2 Breach, no product": {
+              "color": "#FF9830",
+              "text": "\u25b2 Breach, no product"
+             },
+             "\u2714 In range": {
+              "color": "#73BF69",
+              "text": "\u2714 In range"
+             },
+             "\u2716 Quarantine & QA review": {
+              "color": "#F2495C",
+              "text": "\u2716 Quarantine & QA review"
+             },
+             "\u25b2 Recall check (sold)": {
+              "color": "#FF9830",
+              "text": "\u25b2 Recall check (sold)"
+             },
+             "\u25b2 Inspect (shock)": {
+              "color": "#FF9830",
+              "text": "\u25b2 Inspect (shock)"
+             },
+             "\u2714 No action": {
+              "color": "#73BF69",
+              "text": "\u2714 No action"
+             },
+             "\u2716 Shift volume": {
+              "color": "#F2495C",
+              "text": "\u2716 Shift volume"
+             },
+             "\u25b2 Renegotiate": {
+              "color": "#FF9830",
+              "text": "\u25b2 Renegotiate"
+             }
+            }
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    }
+   ],
+   "gridPos": {
+    "x": 0,
+    "y": 34,
+    "w": 24,
+    "h": 1
+   }
+  }
+ ],
+ "templating": {
+  "list": [
+   {
+    "name": "wh",
+    "label": "Warehouse",
+    "type": "query",
+    "datasource": {
+     "type": "grafana-postgresql-datasource",
+     "uid": "pharma-pg"
+    },
+    "refresh": 1,
+    "sort": 1,
+    "query": "SELECT DISTINCT warehouse_name FROM mart.dim_warehouse WHERE warehouse_key <> -1 ORDER BY 1",
+    "definition": "SELECT DISTINCT warehouse_name FROM mart.dim_warehouse WHERE warehouse_key <> -1 ORDER BY 1",
+    "includeAll": true,
+    "multi": true,
+    "current": {
+     "selected": true,
+     "text": [
+      "All"
+     ],
+     "value": [
+      "$__all"
+     ]
+    },
+    "options": []
+   },
+   {
+    "name": "ztype",
+    "label": "Zone type",
+    "type": "custom",
+    "query": "Ambient (15-25 C),Cold room (2-8 C)",
+    "includeAll": true,
+    "multi": true,
+    "current": {
+     "selected": true,
+     "text": [
+      "All"
+     ],
+     "value": [
+      "$__all"
+     ]
+    },
+    "options": [
+     {
+      "text": "Ambient (15-25 C)",
+      "value": "Ambient (15-25 C)",
+      "selected": false
+     },
+     {
+      "text": "Cold room (2-8 C)",
+      "value": "Cold room (2-8 C)",
+      "selected": false
+     }
+    ]
+   }
+  ]
+ },
+ "annotations": {
+  "list": []
+ },
+ "links": []
+}

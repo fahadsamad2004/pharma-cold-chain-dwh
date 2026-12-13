@@ -1,0 +1,1072 @@
+{
+ "uid": "eet-trace",
+ "title": "EET 3 - Batch Traceability & Recall Readiness",
+ "description": "Phase 3 EET BI 3: end-to-end batch traceability (plant -> shipment -> warehouse -> pharmacy) and recall readiness.",
+ "tags": [
+  "pharma-eet"
+ ],
+ "timezone": "browser",
+ "schemaVersion": 39,
+ "version": 4,
+ "refresh": "1m",
+ "time": {
+  "from": "2025-03-01T00:00:00.000Z",
+  "to": "2026-02-28T23:59:59.000Z"
+ },
+ "style": "dark",
+ "editable": true,
+ "graphTooltip": 1,
+ "panels": [
+  {
+   "id": 1,
+   "type": "text",
+   "title": "",
+   "gridPos": {
+    "x": 0,
+    "y": 0,
+    "w": 16,
+    "h": 4
+   },
+   "options": {
+    "mode": "markdown",
+    "content": "### Can every lot be traced from plant to pharmacy, which batches had a cold-chain excursion, and where did that stock go?\n**Decision:** which batches to put on QA hold or recall, and which pharmacies to contact.  \n**For:** quality assurance and regulatory affairs (analytical dashboard: trace, explain). Chain: batch -> shipment + transit logger -> warehouse lot + zone logger -> pharmacy sales."
+   },
+   "transparent": true,
+   "description": "Filters apply to every panel. KPI tiles show the latest month of the selected period. The latest month can be partial while a refresh is running. Targets are proposed course assumptions (see the scorecard)."
+  },
+  {
+   "id": 2,
+   "type": "stat",
+   "title": "Data through",
+   "description": "Event time of the latest warehouse-zone reading in the published EET mart (UTC).",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "pharma-pg"
+   },
+   "gridPos": {
+    "x": 16,
+    "y": 0,
+    "w": 4,
+    "h": 4
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT to_char(MAX(event_ts), 'DD Mon YYYY HH24:MI') AS \"data through\" FROM mart.fact_iot_reading WHERE zone_key <> -1"
+    }
+   ],
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "/.*/",
+     "values": false
+    },
+    "colorMode": "none",
+    "graphMode": "none",
+    "textMode": "value",
+    "justifyMode": "center",
+    "orientation": "auto",
+    "wideLayout": false
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "fixed",
+      "fixedColor": "#9fa7b3"
+     }
+    },
+    "overrides": []
+   }
+  },
+  {
+   "id": 3,
+   "type": "stat",
+   "title": "Pipeline last run",
+   "description": "Start of the latest p3_eet_transform run (server time). It runs after every IoT micro-batch.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "pharma-pg"
+   },
+   "gridPos": {
+    "x": 20,
+    "y": 0,
+    "w": 4,
+    "h": 4
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT to_char(MAX(started_at), 'DD Mon HH24:MI') AS \"last run\" FROM ops.etl_step_log WHERE dag_id = 'p3_eet_transform'"
+    }
+   ],
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "/.*/",
+     "values": false
+    },
+    "colorMode": "none",
+    "graphMode": "none",
+    "textMode": "value",
+    "justifyMode": "center",
+    "orientation": "auto",
+    "wideLayout": false
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "fixed",
+      "fixedColor": "#9fa7b3"
+     }
+    },
+    "overrides": []
+   }
+  },
+  {
+   "id": 4,
+   "type": "stat",
+   "title": "Lots traceable end to end (goal 100%)",
+   "description": "Definition: lots with all four links - released batch, shipment line, transit logger readings and zone logger readings during storage / all lots x 100. Per month of receipt; tile = latest month. Target 100 (act < 80). The weak link is the zone logger: most storage zones have none.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "pharma-pg"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 4,
+    "w": 6,
+    "h": 6
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "format": "time_series",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT date_trunc('month', t.first_snapshot)::timestamp AS time, ROUND((100.0 * AVG(t.has_batch * t.has_shipment * t.has_transit_iot * t.has_storage_iot))::numeric, 1) AS pct FROM mart.fact_lot_trace t JOIN mart.dim_warehouse w ON w.warehouse_key = t.warehouse_key JOIN mart.dim_medicine m ON m.medicine_key = t.medicine_key WHERE $__timeFilter(t.first_snapshot) AND w.warehouse_name IN ($wh) AND t.cold_chain_status IN ($status) GROUP BY 1 ORDER BY 1"
+    }
+   ],
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "area",
+    "textMode": "value",
+    "justifyMode": "auto",
+    "orientation": "auto",
+    "wideLayout": false
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "#F2495C",
+        "value": null
+       },
+       {
+        "color": "#FF9830",
+        "value": 80
+       },
+       {
+        "color": "#73BF69",
+        "value": 100
+       }
+      ]
+     },
+     "unit": "percent",
+     "decimals": 1
+    },
+    "overrides": []
+   }
+  },
+  {
+   "id": 5,
+   "type": "stat",
+   "title": "Lots exposed - QA review",
+   "description": "Definition: lots whose zone or shipment logger recorded minutes outside the medicine limits while the lot was there. Count, sum over the period of receipt. Goal 0.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "pharma-pg"
+   },
+   "gridPos": {
+    "x": 6,
+    "y": 4,
+    "w": 6,
+    "h": 6
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "format": "time_series",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT date_trunc('month', t.first_snapshot)::timestamp AS time, COUNT(*) FILTER (WHERE t.cold_chain_status = 'Exposed - QA review') AS lots FROM mart.fact_lot_trace t JOIN mart.dim_warehouse w ON w.warehouse_key = t.warehouse_key JOIN mart.dim_medicine m ON m.medicine_key = t.medicine_key WHERE $__timeFilter(t.first_snapshot) AND w.warehouse_name IN ($wh) AND t.cold_chain_status IN ($status) GROUP BY 1 ORDER BY 1"
+    }
+   ],
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "sum"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "area",
+    "textMode": "value",
+    "justifyMode": "auto",
+    "orientation": "auto",
+    "wideLayout": false
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "#73BF69",
+        "value": null
+       },
+       {
+        "color": "#FF9830",
+        "value": 1
+       },
+       {
+        "color": "#F2495C",
+        "value": 20
+       }
+      ]
+     },
+     "unit": "short"
+    },
+    "overrides": []
+   }
+  },
+  {
+   "id": 6,
+   "type": "stat",
+   "title": "Packs of exposed lots already sold",
+   "description": "Definition: packs sold to pharmacies (fact_sales via warehouse_lot_id) from lots with recorded exposure. These are the packs a recall would have to reach. Sum over the period.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "pharma-pg"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 4,
+    "w": 6,
+    "h": 6
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "format": "time_series",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT date_trunc('month', t.first_snapshot)::timestamp AS time, SUM(t.sold_packs) FILTER (WHERE t.cold_chain_status = 'Exposed - QA review') AS packs FROM mart.fact_lot_trace t JOIN mart.dim_warehouse w ON w.warehouse_key = t.warehouse_key JOIN mart.dim_medicine m ON m.medicine_key = t.medicine_key WHERE $__timeFilter(t.first_snapshot) AND w.warehouse_name IN ($wh) AND t.cold_chain_status IN ($status) GROUP BY 1 ORDER BY 1"
+    }
+   ],
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "sum"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "area",
+    "textMode": "value",
+    "justifyMode": "auto",
+    "orientation": "auto",
+    "wideLayout": false
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "#73BF69",
+        "value": null
+       },
+       {
+        "color": "#FF9830",
+        "value": 1
+       },
+       {
+        "color": "#F2495C",
+        "value": 10000
+       }
+      ]
+     },
+     "unit": "short"
+    },
+    "overrides": []
+   }
+  },
+  {
+   "id": 7,
+   "type": "stat",
+   "title": "Packs of exposed lots still on hand",
+   "description": "Definition: closing packs on the latest snapshot of exposed lots. These can still be put on QA hold before sale.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "pharma-pg"
+   },
+   "gridPos": {
+    "x": 18,
+    "y": 4,
+    "w": 6,
+    "h": 6
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "format": "time_series",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT date_trunc('month', t.first_snapshot)::timestamp AS time, SUM(t.on_hand_packs) FILTER (WHERE t.cold_chain_status = 'Exposed - QA review') AS packs FROM mart.fact_lot_trace t JOIN mart.dim_warehouse w ON w.warehouse_key = t.warehouse_key JOIN mart.dim_medicine m ON m.medicine_key = t.medicine_key WHERE $__timeFilter(t.first_snapshot) AND w.warehouse_name IN ($wh) AND t.cold_chain_status IN ($status) GROUP BY 1 ORDER BY 1"
+    }
+   ],
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "sum"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "area",
+    "textMode": "value",
+    "justifyMode": "auto",
+    "orientation": "auto",
+    "wideLayout": false
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "#73BF69",
+        "value": null
+       },
+       {
+        "color": "#FF9830",
+        "value": 1
+       },
+       {
+        "color": "#F2495C",
+        "value": 5000
+       }
+      ]
+     },
+     "unit": "short"
+    },
+    "overrides": []
+   }
+  },
+  {
+   "id": 8,
+   "type": "row",
+   "title": "Where is the exposure, and is traceability improving?",
+   "collapsed": false,
+   "panels": [],
+   "gridPos": {
+    "x": 0,
+    "y": 10,
+    "w": 24,
+    "h": 1
+   }
+  },
+  {
+   "id": 9,
+   "type": "barchart",
+   "title": "Lots by cold-chain status per warehouse (lots received in the period)",
+   "description": "'No excursion recorded' is not the same as 'safe' where the lot's zone has no logger (see the traceability KPI).",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "pharma-pg"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 11,
+    "w": 12,
+    "h": 9
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT w.warehouse_name AS warehouse, COUNT(*) FILTER (WHERE t.cold_chain_status = 'Exposed - QA review') AS \"Exposed - QA review\", COUNT(*) FILTER (WHERE t.cold_chain_status = 'Shock in transit - inspect') AS \"Shock in transit\", COUNT(*) FILTER (WHERE t.cold_chain_status = 'No excursion recorded') AS \"No excursion recorded\" FROM mart.fact_lot_trace t JOIN mart.dim_warehouse w ON w.warehouse_key = t.warehouse_key JOIN mart.dim_medicine m ON m.medicine_key = t.medicine_key WHERE $__timeFilter(t.first_snapshot) AND w.warehouse_name IN ($wh) AND t.cold_chain_status IN ($status) GROUP BY 1 ORDER BY 2 DESC"
+    }
+   ],
+   "options": {
+    "orientation": "horizontal",
+    "xField": "warehouse",
+    "xTickLabelRotation": 0,
+    "showValue": "auto",
+    "stacking": "normal",
+    "groupWidth": 0.7,
+    "barWidth": 0.9,
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "showLegend": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "none"
+    }
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "palette-classic"
+     },
+     "custom": {
+      "fillOpacity": 85,
+      "gradientMode": "none",
+      "lineWidth": 0
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Exposed - QA review"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#F2495C"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Shock in transit"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#FF9830"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "No excursion recorded"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#9fa7b3"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": 10,
+   "type": "timeseries",
+   "title": "Traceability links per month of receipt (% of lots)",
+   "description": "Each line is one link of the chain. 'Sold to pharmacies' falls for recent months because those lots are still being sold.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "pharma-pg"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 11,
+    "w": 12,
+    "h": 9
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "format": "time_series",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT date_trunc('month', t.first_snapshot)::timestamp AS time, 'shipment + transit logger' AS metric, ROUND((100.0 * AVG(t.has_shipment * t.has_transit_iot))::numeric, 1) AS pct FROM mart.fact_lot_trace t JOIN mart.dim_warehouse w ON w.warehouse_key = t.warehouse_key JOIN mart.dim_medicine m ON m.medicine_key = t.medicine_key WHERE $__timeFilter(t.first_snapshot) AND w.warehouse_name IN ($wh) AND t.cold_chain_status IN ($status) GROUP BY 1, 2 UNION ALL SELECT date_trunc('month', t.first_snapshot)::timestamp, 'zone logger in storage', ROUND((100.0 * AVG(t.has_storage_iot))::numeric, 1) FROM mart.fact_lot_trace t JOIN mart.dim_warehouse w ON w.warehouse_key = t.warehouse_key JOIN mart.dim_medicine m ON m.medicine_key = t.medicine_key WHERE $__timeFilter(t.first_snapshot) AND w.warehouse_name IN ($wh) AND t.cold_chain_status IN ($status) GROUP BY 1, 2 UNION ALL SELECT date_trunc('month', t.first_snapshot)::timestamp, 'sold to pharmacies', ROUND((100.0 * AVG(t.has_sales))::numeric, 1) FROM mart.fact_lot_trace t JOIN mart.dim_warehouse w ON w.warehouse_key = t.warehouse_key JOIN mart.dim_medicine m ON m.medicine_key = t.medicine_key WHERE $__timeFilter(t.first_snapshot) AND w.warehouse_name IN ($wh) AND t.cold_chain_status IN ($status) GROUP BY 1, 2 ORDER BY 1"
+    }
+   ],
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "showLegend": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "palette-classic"
+     },
+     "custom": {
+      "drawStyle": "line",
+      "lineWidth": 2,
+      "fillOpacity": 0,
+      "gradientMode": "none",
+      "lineInterpolation": "smooth",
+      "showPoints": "auto",
+      "spanNulls": true,
+      "stacking": {
+       "mode": "none",
+       "group": "A"
+      }
+     },
+     "unit": "percent"
+    },
+    "overrides": []
+   }
+  },
+  {
+   "id": 11,
+   "type": "row",
+   "title": "Which batches do we act on, and where did they go?",
+   "collapsed": false,
+   "panels": [],
+   "gridPos": {
+    "x": 0,
+    "y": 20,
+    "w": 24,
+    "h": 1
+   }
+  },
+  {
+   "id": 12,
+   "type": "table",
+   "title": "Act first: batches with a recorded cold-chain excursion",
+   "description": "Quarantine = exposed packs are still in a warehouse; recall check = all exposed packs were sold, QA decides whether to contact the pharmacies (list in the detail row).",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "pharma-pg"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 21,
+    "w": 15,
+    "h": 10
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT t.production_batch_id AS batch, MAX(m.generic_name) AS medicine, COUNT(*) AS lots, COUNT(DISTINCT t.warehouse_key) AS warehouses, ROUND(SUM(t.storage_exposure_min + t.transit_exposure_min) / 60.0, 1) AS exposure_h, MAX(t.storage_max_temp_c) AS max_temp_c, SUM(t.sold_packs) AS sold_packs, SUM(t.pharmacies_reached) AS pharmacies, SUM(t.on_hand_packs) AS on_hand, CASE WHEN SUM(t.on_hand_packs) > 0 THEN '\u2716 Quarantine & QA review' WHEN SUM(t.sold_packs) > 0 THEN '\u25b2 Recall check (sold)' ELSE '\u2714 No action' END AS status FROM mart.fact_lot_trace t JOIN mart.dim_warehouse w ON w.warehouse_key = t.warehouse_key JOIN mart.dim_medicine m ON m.medicine_key = t.medicine_key WHERE $__timeFilter(t.first_snapshot) AND w.warehouse_name IN ($wh) AND t.cold_chain_status IN ($status) AND t.cold_chain_status = 'Exposed - QA review' GROUP BY 1 ORDER BY CASE WHEN SUM(t.on_hand_packs) > 0 THEN 0 ELSE 1 END, 5 DESC LIMIT 15"
+    }
+   ],
+   "options": {
+    "showHeader": true,
+    "cellHeight": "sm"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "align": "auto",
+      "cellOptions": {
+       "type": "auto"
+      },
+      "minWidth": 60
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "status"
+      },
+      "properties": [
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "color-text"
+        }
+       },
+       {
+        "id": "mappings",
+        "value": [
+         {
+          "type": "value",
+          "options": {
+           "\u2714 On target": {
+            "color": "#73BF69",
+            "text": "\u2714 On target"
+           },
+           "\u25b2 Watch": {
+            "color": "#FF9830",
+            "text": "\u25b2 Watch"
+           },
+           "\u2716 Act": {
+            "color": "#F2495C",
+            "text": "\u2716 Act"
+           },
+           "No target": {
+            "color": "#9fa7b3",
+            "text": "No target"
+           },
+           "Review": {
+            "color": "#FF9830",
+            "text": "Review"
+           },
+           "Review (cold chain)": {
+            "color": "#F2495C",
+            "text": "Review (cold chain)"
+           },
+           "Unknown flag": {
+            "color": "#B877D9",
+            "text": "Unknown flag"
+           },
+           "\u2716 Product exposed": {
+            "color": "#F2495C",
+            "text": "\u2716 Product exposed"
+           },
+           "\u25b2 Breach, no product": {
+            "color": "#FF9830",
+            "text": "\u25b2 Breach, no product"
+           },
+           "\u2714 In range": {
+            "color": "#73BF69",
+            "text": "\u2714 In range"
+           },
+           "\u2716 Quarantine & QA review": {
+            "color": "#F2495C",
+            "text": "\u2716 Quarantine & QA review"
+           },
+           "\u25b2 Recall check (sold)": {
+            "color": "#FF9830",
+            "text": "\u25b2 Recall check (sold)"
+           },
+           "\u25b2 Inspect (shock)": {
+            "color": "#FF9830",
+            "text": "\u25b2 Inspect (shock)"
+           },
+           "\u2714 No action": {
+            "color": "#73BF69",
+            "text": "\u2714 No action"
+           },
+           "\u2716 Shift volume": {
+            "color": "#F2495C",
+            "text": "\u2716 Shift volume"
+           },
+           "\u25b2 Renegotiate": {
+            "color": "#FF9830",
+            "text": "\u25b2 Renegotiate"
+           }
+          }
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": 13,
+   "type": "table",
+   "title": "Genealogy of the selected batch ($batch): one row per lot",
+   "description": "Pick a batch in the 'Batch (genealogy)' filter (sorted by exposure, worst first).",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "pharma-pg"
+   },
+   "gridPos": {
+    "x": 15,
+    "y": 21,
+    "w": 9,
+    "h": 10
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT t.warehouse_lot_id AS lot, w.warehouse_name AS warehouse, z.storage_zone_id AS zone, v.carrier_name AS carrier, to_char(t.dispatch_date, 'YYYY-MM-DD') AS dispatched, to_char(t.first_snapshot, 'YYYY-MM-DD') AS received, t.transit_shock_events AS shocks, ROUND(t.storage_exposure_min / 60.0, 1) AS storage_exp_h, t.sold_packs, t.pharmacies_reached AS pharmacies, t.on_hand_packs AS on_hand, CASE WHEN t.cold_chain_status = 'Exposed - QA review' THEN '\u2716 Act' WHEN t.cold_chain_status LIKE 'Shock%' THEN '\u25b2 Watch' ELSE '\u2714 On target' END AS status FROM mart.fact_lot_trace t JOIN mart.dim_warehouse w ON w.warehouse_key = t.warehouse_key JOIN mart.dim_storage_zone z ON z.zone_key = t.zone_key LEFT JOIN mart.dim_vehicle v ON v.vehicle_key = t.vehicle_key WHERE t.production_batch_id = '$batch' ORDER BY t.first_snapshot"
+    }
+   ],
+   "options": {
+    "showHeader": true,
+    "cellHeight": "sm"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "align": "auto",
+      "cellOptions": {
+       "type": "auto"
+      },
+      "minWidth": 60
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "status"
+      },
+      "properties": [
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "color-text"
+        }
+       },
+       {
+        "id": "mappings",
+        "value": [
+         {
+          "type": "value",
+          "options": {
+           "\u2714 On target": {
+            "color": "#73BF69",
+            "text": "\u2714 On target"
+           },
+           "\u25b2 Watch": {
+            "color": "#FF9830",
+            "text": "\u25b2 Watch"
+           },
+           "\u2716 Act": {
+            "color": "#F2495C",
+            "text": "\u2716 Act"
+           },
+           "No target": {
+            "color": "#9fa7b3",
+            "text": "No target"
+           },
+           "Review": {
+            "color": "#FF9830",
+            "text": "Review"
+           },
+           "Review (cold chain)": {
+            "color": "#F2495C",
+            "text": "Review (cold chain)"
+           },
+           "Unknown flag": {
+            "color": "#B877D9",
+            "text": "Unknown flag"
+           },
+           "\u2716 Product exposed": {
+            "color": "#F2495C",
+            "text": "\u2716 Product exposed"
+           },
+           "\u25b2 Breach, no product": {
+            "color": "#FF9830",
+            "text": "\u25b2 Breach, no product"
+           },
+           "\u2714 In range": {
+            "color": "#73BF69",
+            "text": "\u2714 In range"
+           },
+           "\u2716 Quarantine & QA review": {
+            "color": "#F2495C",
+            "text": "\u2716 Quarantine & QA review"
+           },
+           "\u25b2 Recall check (sold)": {
+            "color": "#FF9830",
+            "text": "\u25b2 Recall check (sold)"
+           },
+           "\u25b2 Inspect (shock)": {
+            "color": "#FF9830",
+            "text": "\u25b2 Inspect (shock)"
+           },
+           "\u2714 No action": {
+            "color": "#73BF69",
+            "text": "\u2714 No action"
+           },
+           "\u2716 Shift volume": {
+            "color": "#F2495C",
+            "text": "\u2716 Shift volume"
+           },
+           "\u25b2 Renegotiate": {
+            "color": "#FF9830",
+            "text": "\u25b2 Renegotiate"
+           }
+          }
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": 16,
+   "type": "row",
+   "title": "Detail (one click away): recall contact list and batch origin for the selected batch",
+   "collapsed": true,
+   "panels": [
+    {
+     "id": 14,
+     "type": "table",
+     "title": "Pharmacies that received the selected batch ($batch)",
+     "description": "",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "gridPos": {
+      "x": 0,
+      "y": 32,
+      "w": 14,
+      "h": 9
+     },
+     "targets": [
+      {
+       "refId": "A",
+       "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pharma-pg"
+       },
+       "format": "table",
+       "rawQuery": true,
+       "editorMode": "code",
+       "rawSql": "SELECT p.pharmacy_name AS pharmacy, p.city, p.state, s.warehouse_lot_id AS lot, SUM(s.qty_sold) AS packs, MIN(s.sale_timestamp_utc)::date AS first_sale, MAX(s.sale_timestamp_utc)::date AS last_sale FROM mart.fact_sales s JOIN mart.dim_pharmacy p ON p.pharmacy_key = s.pharmacy_key WHERE s.production_batch_id = '$batch' GROUP BY 1, 2, 3, 4 ORDER BY 5 DESC"
+      }
+     ],
+     "options": {
+      "showHeader": true,
+      "cellHeight": "sm"
+     },
+     "fieldConfig": {
+      "defaults": {
+       "custom": {
+        "align": "auto",
+        "cellOptions": {
+         "type": "auto"
+        },
+        "minWidth": 60
+       }
+      },
+      "overrides": []
+     }
+    },
+    {
+     "id": 15,
+     "type": "table",
+     "title": "Batch origin (manufacturing)",
+     "description": "",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pharma-pg"
+     },
+     "gridPos": {
+      "x": 14,
+      "y": 32,
+      "w": 10,
+      "h": 9
+     },
+     "targets": [
+      {
+       "refId": "A",
+       "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pharma-pg"
+       },
+       "format": "table",
+       "rawQuery": true,
+       "editorMode": "code",
+       "rawSql": "SELECT b.production_batch_id AS batch, b.manufacturing_order_id AS mo, p.plant_name AS plant, m.generic_name AS medicine, b.release_date, b.expiry_date, f.released_qty AS released, f.yield_pct, b.quality_test_status AS qa FROM mart.dim_batch b LEFT JOIN mart.fact_manufacturing_batch f ON f.batch_key = b.batch_key LEFT JOIN mart.dim_plant p ON p.plant_key = f.plant_key LEFT JOIN mart.dim_medicine m ON m.medicine_key = f.medicine_key WHERE b.production_batch_id = '$batch'"
+      }
+     ],
+     "options": {
+      "showHeader": true,
+      "cellHeight": "sm"
+     },
+     "fieldConfig": {
+      "defaults": {
+       "custom": {
+        "align": "auto",
+        "cellOptions": {
+         "type": "auto"
+        },
+        "minWidth": 60
+       }
+      },
+      "overrides": []
+     }
+    }
+   ],
+   "gridPos": {
+    "x": 0,
+    "y": 31,
+    "w": 24,
+    "h": 1
+   }
+  }
+ ],
+ "templating": {
+  "list": [
+   {
+    "name": "wh",
+    "label": "Warehouse",
+    "type": "query",
+    "datasource": {
+     "type": "grafana-postgresql-datasource",
+     "uid": "pharma-pg"
+    },
+    "refresh": 1,
+    "sort": 1,
+    "query": "SELECT DISTINCT warehouse_name FROM mart.dim_warehouse WHERE warehouse_key <> -1 ORDER BY 1",
+    "definition": "SELECT DISTINCT warehouse_name FROM mart.dim_warehouse WHERE warehouse_key <> -1 ORDER BY 1",
+    "includeAll": true,
+    "multi": true,
+    "current": {
+     "selected": true,
+     "text": [
+      "All"
+     ],
+     "value": [
+      "$__all"
+     ]
+    },
+    "options": []
+   },
+   {
+    "name": "status",
+    "label": "Cold-chain status",
+    "type": "custom",
+    "query": "Exposed - QA review,Shock in transit - inspect,No excursion recorded",
+    "includeAll": true,
+    "multi": true,
+    "current": {
+     "selected": true,
+     "text": [
+      "All"
+     ],
+     "value": [
+      "$__all"
+     ]
+    },
+    "options": [
+     {
+      "text": "Exposed - QA review",
+      "value": "Exposed - QA review",
+      "selected": false
+     },
+     {
+      "text": "Shock in transit - inspect",
+      "value": "Shock in transit - inspect",
+      "selected": false
+     },
+     {
+      "text": "No excursion recorded",
+      "value": "No excursion recorded",
+      "selected": false
+     }
+    ]
+   },
+   {
+    "name": "batch",
+    "label": "Batch (genealogy)",
+    "type": "query",
+    "datasource": {
+     "type": "grafana-postgresql-datasource",
+     "uid": "pharma-pg"
+    },
+    "refresh": 1,
+    "multi": false,
+    "includeAll": false,
+    "query": "SELECT production_batch_id FROM mart.fact_lot_trace GROUP BY 1 ORDER BY SUM(storage_exposure_min) DESC, 1",
+    "current": {}
+   }
+  ]
+ },
+ "annotations": {
+  "list": []
+ },
+ "links": []
+}
